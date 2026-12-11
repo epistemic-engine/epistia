@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["epistia", "view", "manage", "ingestion", "mcp", "ask", "convert", "examples/cookbook"]
+# The quickstart stays OUTSIDE the workspace on purpose: it proves the
+# ~10-line integration as an external project (Phase 5 exit criterion).
+exclude = ["examples/quickstart"]
+
+[workspace.package]
+version = "0.6.2"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/epistemic-engine/epistia"
+homepage = "https://github.com/epistemic-engine/epistia"
+publish = false

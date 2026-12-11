@@ -1,0 +1,30 @@
+[package]
+name = "epistia"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Persistent knowledge graph + hybrid search + decision-model reasoning over one SQLite file"
+publish = false
+
+[features]
+default = []
+postgres = ["dep:tokio-postgres", "dep:deadpool-postgres", "dep:pgvector"]
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+sqlite-vec = "0.1"
+uuid = { version = "1", features = ["v7"] }
+thiserror = "2"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "macros", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+serde_norway = "0.9"
+tokio-postgres = { version = "0.7", features = ["with-serde_json-1"], optional = true }
+deadpool-postgres = { version = "0.14", optional = true }
+pgvector = { version = "0.4", features = ["postgres"], optional = true }

@@ -1,0 +1,17 @@
+target/
+node_modules/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite
+**/*.sqlite3
+*.pem
+*.key
+.env
+.epistia/
+.agents/
+__pycache__/
+*.py[cod]
+*.egg-info/
+python/build/
+python/dist/

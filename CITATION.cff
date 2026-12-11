@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use Epistia or its benchmarks in your research, please cite the preprint below."
+type: software
+title: "Epistia: Local-First Epistemic Knowledge Graph Engine"
+version: "0.6.2"
+date-released: "2026-12-11"
+license: Apache-2.0
+repository-code: "https://github.com/epistemic-engine/epistia"
+url: "https://github.com/epistemic-engine/epistia"
+authors:
+  - family-names: "ten Bosch"
+    given-names: "Friso"
+    orcid: "https://orcid.org/0009-0009-7092-2557"
+keywords:
+  - knowledge graphs
+  - GraphRAG
+  - calibrated decision models
+  - open-world reasoning
+  - selective classification
+  - neuro-symbolic AI
+  - agent memory
+  - Rust
+preferred-citation:
+  type: article
+  title: "Calibrated Decision Models for Edge Verification, Retrieval, and Open-World Claim Evaluation in Knowledge Graphs"
+  authors:
+    - family-names: "ten Bosch"
+      given-names: "Friso"
+      orcid: "https://orcid.org/0009-0009-7092-2557"
+  year: 2026
+  url: "https://github.com/epistemic-engine/epistia"

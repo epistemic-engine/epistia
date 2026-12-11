@@ -1,0 +1,26 @@
+[package]
+name = "epistia-convert"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "Extensible document-to-Markdown converter crate for Epistia (Docling Serve backend + pluggable Converter trait, keeping epistia-ingest pure Markdown)."
+
+[lib]
+name = "epistia_convert"
+path = "src/lib.rs"
+
+[[bin]]
+name = "epistia-convert"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+uuid = { version = "1", features = ["v7"] }

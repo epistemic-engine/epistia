@@ -1,0 +1,1817 @@
+{
+  "slug": "gemini",
+  "name": "Google Gemini Decision 1",
+  "family": "decision",
+  "model": "gemini-decision-1",
+  "protocol": "gemini_decisions",
+  "dataset": "Epistia-DecisionEval-v1.0",
+  "task1_edge_entailment": [
+    {
+      "id": "E01",
+      "label": "entailed",
+      "p_true": 0.6827182172669282,
+      "margin": 0.18271821726692816,
+      "latency_ms": 278,
+      "input_tokens": 225,
+      "output_tokens": 0
+    },
+    {
+      "id": "E02",
+      "label": "entailed",
+      "p_true": 0.8830294438081475,
+      "margin": 0.3830294438081475,
+      "latency_ms": 260,
+      "input_tokens": 237,
+      "output_tokens": 0
+    },
+    {
+      "id": "E03",
+      "label": "entailed",
+      "p_true": 0.982788237983142,
+      "margin": 0.48278823798314197,
+      "latency_ms": 271,
+      "input_tokens": 199,
+      "output_tokens": 0
+    },
+    {
+      "id": "E04",
+      "label": "entailed",
+      "p_true": 0.7204135255762502,
+      "margin": 0.22041352557625016,
+      "latency_ms": 242,
+      "input_tokens": 270,
+      "output_tokens": 0
+    },
+    {
+      "id": "E05",
+      "label": "entailed",
+      "p_true": 0.99,
+      "margin": 0.49,
+      "latency_ms": 332,
+      "input_tokens": 219,
+      "output_tokens": 0
+    },
+    {
+      "id": "E06",
+      "label": "entailed",
+      "p_true": 0.9693064622468107,
+      "margin": 0.4693064622468107,
+      "latency_ms": 368,
+      "input_tokens": 214,
+      "output_tokens": 0
+    },
+    {
+      "id": "E07",
+      "label": "entailed",
+      "p_true": 0.945135583474425,
+      "margin": 0.44513558347442495,
+      "latency_ms": 274,
+      "input_tokens": 238,
+      "output_tokens": 0
+    },
+    {
+      "id": "E08",
+      "label": "entailed",
+      "p_true": 0.2518633448922776,
+      "margin": 0.24813665510772243,
+      "latency_ms": 429,
+      "input_tokens": 215,
+      "output_tokens": 0
+    },
+    {
+      "id": "E09",
+      "label": "entailed",
+      "p_true": 0.7650670605888245,
+      "margin": 0.26506706058882445,
+      "latency_ms": 273,
+      "input_tokens": 230,
+      "output_tokens": 0
+    },
+    {
+      "id": "E10",
+      "label": "entailed",
+      "p_true": 0.9346485481394893,
+      "margin": 0.4346485481394893,
+      "latency_ms": 421,
+      "input_tokens": 225,
+      "output_tokens": 0
+    },
+    {
+      "id": "E11",
+      "label": "entailed",
+      "p_true": 0.9791021675465829,
+      "margin": 0.47910216754658286,
+      "latency_ms": 283,
+      "input_tokens": 211,
+      "output_tokens": 0
+    },
+    {
+      "id": "E12",
+      "label": "entailed",
+      "p_true": 0.47151553480368924,
+      "margin": 0.02848446519631076,
+      "latency_ms": 255,
+      "input_tokens": 193,
+      "output_tokens": 0
+    },
+    {
+      "id": "E13",
+      "label": "entailed",
+      "p_true": 0.9364902319368092,
+      "margin": 0.43649023193680925,
+      "latency_ms": 223,
+      "input_tokens": 215,
+      "output_tokens": 0
+    },
+    {
+      "id": "E14",
+      "label": "entailed",
+      "p_true": 0.9492072697740613,
+      "margin": 0.44920726977406134,
+      "latency_ms": 278,
+      "input_tokens": 213,
+      "output_tokens": 0
+    },
+    {
+      "id": "E15",
+      "label": "entailed",
+      "p_true": 0.8324453519880108,
+      "margin": 0.33244535198801084,
+      "latency_ms": 288,
+      "input_tokens": 212,
+      "output_tokens": 0
+    },
+    {
+      "id": "E16",
+      "label": "entailed",
+      "p_true": 0.9527445837930847,
+      "margin": 0.4527445837930847,
+      "latency_ms": 368,
+      "input_tokens": 222,
+      "output_tokens": 0
+    },
+    {
+      "id": "E17",
+      "label": "entailed",
+      "p_true": 0.5211033587719395,
+      "margin": 0.021103358771939473,
+      "latency_ms": 298,
+      "input_tokens": 206,
+      "output_tokens": 0
+    },
+    {
+      "id": "E18",
+      "label": "entailed",
+      "p_true": 0.6806257425638501,
+      "margin": 0.1806257425638501,
+      "latency_ms": 246,
+      "input_tokens": 198,
+      "output_tokens": 0
+    },
+    {
+      "id": "E19",
+      "label": "entailed",
+      "p_true": 0.239684307739335,
+      "margin": 0.260315692260665,
+      "latency_ms": 247,
+      "input_tokens": 200,
+      "output_tokens": 0
+    },
+    {
+      "id": "E20",
+      "label": "entailed",
+      "p_true": 0.43633235590275415,
+      "margin": 0.06366764409724585,
+      "latency_ms": 317,
+      "input_tokens": 248,
+      "output_tokens": 0
+    },
+    {
+      "id": "E21",
+      "label": "contradicted",
+      "p_true": 0.07271752201085843,
+      "margin": 0.42728247798914154,
+      "latency_ms": 223,
+      "input_tokens": 232,
+      "output_tokens": 0
+    },
+    {
+      "id": "E22",
+      "label": "contradicted",
+      "p_true": 0.035291656123557454,
+      "margin": 0.46470834387644255,
+      "latency_ms": 304,
+      "input_tokens": 199,
+      "output_tokens": 0
+    },
+    {
+      "id": "E23",
+      "label": "contradicted",
+      "p_true": 0.034144413162778685,
+      "margin": 0.46585558683722134,
+      "latency_ms": 297,
+      "input_tokens": 283,
+      "output_tokens": 0
+    },
+    {
+      "id": "E24",
+      "label": "contradicted",
+      "p_true": 0.013823325797566597,
+      "margin": 0.4861766742024334,
+      "latency_ms": 258,
+      "input_tokens": 230,
+      "output_tokens": 0
+    },
+    {
+      "id": "E25",
+      "label": "contradicted",
+      "p_true": 0.016876220632196244,
+      "margin": 0.48312377936780376,
+      "latency_ms": 321,
+      "input_tokens": 242,
+      "output_tokens": 0
+    },
+    {
+      "id": "E26",
+      "label": "contradicted",
+      "p_true": 0.03717384480989753,
+      "margin": 0.46282615519010245,
+      "latency_ms": 285,
+      "input_tokens": 212,
+      "output_tokens": 0
+    },
+    {
+      "id": "E27",
+      "label": "contradicted",
+      "p_true": 0.014046317923133211,
+      "margin": 0.4859536820768668,
+      "latency_ms": 317,
+      "input_tokens": 231,
+      "output_tokens": 0
+    },
+    {
+      "id": "E28",
+      "label": "contradicted",
+      "p_true": 0.01,
+      "margin": 0.49,
+      "latency_ms": 295,
+      "input_tokens": 238,
+      "output_tokens": 0
+    },
+    {
+      "id": "E29",
+      "label": "contradicted",
+      "p_true": 0.015403067765225084,
+      "margin": 0.4845969322347749,
+      "latency_ms": 285,
+      "input_tokens": 213,
+      "output_tokens": 0
+    },
+    {
+      "id": "E30",
+      "label": "contradicted",
+      "p_true": 0.038154194668026255,
+      "margin": 0.4618458053319737,
+      "latency_ms": 281,
+      "input_tokens": 212,
+      "output_tokens": 0
+    },
+    {
+      "id": "E31",
+      "label": "contradicted",
+      "p_true": 0.05267298254870622,
+      "margin": 0.4473270174512938,
+      "latency_ms": 256,
+      "input_tokens": 198,
+      "output_tokens": 0
+    },
+    {
+      "id": "E32",
+      "label": "contradicted",
+      "p_true": 0.021404084744891572,
+      "margin": 0.4785959152551084,
+      "latency_ms": 256,
+      "input_tokens": 226,
+      "output_tokens": 0
+    },
+    {
+      "id": "E33",
+      "label": "contradicted",
+      "p_true": 0.0186382698869334,
+      "margin": 0.4813617301130666,
+      "latency_ms": 342,
+      "input_tokens": 222,
+      "output_tokens": 0
+    },
+    {
+      "id": "E34",
+      "label": "contradicted",
+      "p_true": 0.048740177335093,
+      "margin": 0.451259822664907,
+      "latency_ms": 285,
+      "input_tokens": 202,
+      "output_tokens": 0
+    },
+    {
+      "id": "E35",
+      "label": "contradicted",
+      "p_true": 0.016147777532315468,
+      "margin": 0.48385222246768456,
+      "latency_ms": 210,
+      "input_tokens": 215,
+      "output_tokens": 0
+    },
+    {
+      "id": "E36",
+      "label": "contradicted",
+      "p_true": 0.01,
+      "margin": 0.49,
+      "latency_ms": 252,
+      "input_tokens": 212,
+      "output_tokens": 0
+    },
+    {
+      "id": "E37",
+      "label": "contradicted",
+      "p_true": 0.025760508903352602,
+      "margin": 0.4742394910966474,
+      "latency_ms": 237,
+      "input_tokens": 222,
+      "output_tokens": 0
+    },
+    {
+      "id": "E38",
+      "label": "contradicted",
+      "p_true": 0.011075697952697076,
+      "margin": 0.4889243020473029,
+      "latency_ms": 269,
+      "input_tokens": 216,
+      "output_tokens": 0
+    },
+    {
+      "id": "E39",
+      "label": "contradicted",
+      "p_true": 0.03032794245663238,
+      "margin": 0.4696720575433676,
+      "latency_ms": 233,
+      "input_tokens": 195,
+      "output_tokens": 0
+    },
+    {
+      "id": "E40",
+      "label": "contradicted",
+      "p_true": 0.03210572773670476,
+      "margin": 0.4678942722632952,
+      "latency_ms": 288,
+      "input_tokens": 246,
+      "output_tokens": 0
+    },
+    {
+      "id": "E41",
+      "label": "unverifiable",
+      "p_true": 0.19070296669712064,
+      "margin": 0.3092970333028794,
+      "latency_ms": 241,
+      "input_tokens": 216,
+      "output_tokens": 0
+    },
+    {
+      "id": "E42",
+      "label": "unverifiable",
+      "p_true": 0.15634272100762756,
+      "margin": 0.3436572789923724,
+      "latency_ms": 321,
+      "input_tokens": 231,
+      "output_tokens": 0
+    },
+    {
+      "id": "E43",
+      "label": "unverifiable",
+      "p_true": 0.20839430498011177,
+      "margin": 0.2916056950198882,
+      "latency_ms": 255,
+      "input_tokens": 217,
+      "output_tokens": 0
+    },
+    {
+      "id": "E44",
+      "label": "unverifiable",
+      "p_true": 0.19069002948413025,
+      "margin": 0.3093099705158697,
+      "latency_ms": 470,
+      "input_tokens": 199,
+      "output_tokens": 0
+    },
+    {
+      "id": "E45",
+      "label": "unverifiable",
+      "p_true": 0.2175478658579907,
+      "margin": 0.2824521341420093,
+      "latency_ms": 309,
+      "input_tokens": 210,
+      "output_tokens": 0
+    },
+    {
+      "id": "E46",
+      "label": "unverifiable",
+      "p_true": 0.10793773161084906,
+      "margin": 0.3920622683891509,
+      "latency_ms": 290,
+      "input_tokens": 219,
+      "output_tokens": 0
+    },
+    {
+      "id": "E47",
+      "label": "unverifiable",
+      "p_true": 0.1732046652753303,
+      "margin": 0.3267953347246697,
+      "latency_ms": 260,
+      "input_tokens": 228,
+      "output_tokens": 0
+    },
+    {
+      "id": "E48",
+      "label": "unverifiable",
+      "p_true": 0.16396024818589197,
+      "margin": 0.33603975181410806,
+      "latency_ms": 257,
+      "input_tokens": 219,
+      "output_tokens": 0
+    },
+    {
+      "id": "E49",
+      "label": "unverifiable",
+      "p_true": 0.22774685137843895,
+      "margin": 0.272253148621561,
+      "latency_ms": 289,
+      "input_tokens": 214,
+      "output_tokens": 0
+    },
+    {
+      "id": "E50",
+      "label": "unverifiable",
+      "p_true": 0.27527348118401745,
+      "margin": 0.22472651881598255,
+      "latency_ms": 278,
+      "input_tokens": 201,
+      "output_tokens": 0
+    },
+    {
+      "id": "E51",
+      "label": "unverifiable",
+      "p_true": 0.18050367975044493,
+      "margin": 0.3194963202495551,
+      "latency_ms": 197,
+      "input_tokens": 226,
+      "output_tokens": 0
+    },
+    {
+      "id": "E52",
+      "label": "unverifiable",
+      "p_true": 0.1031068836911566,
+      "margin": 0.3968931163088434,
+      "latency_ms": 322,
+      "input_tokens": 210,
+      "output_tokens": 0
+    },
+    {
+      "id": "E53",
+      "label": "unverifiable",
+      "p_true": 0.29486251708691147,
+      "margin": 0.20513748291308853,
+      "latency_ms": 275,
+      "input_tokens": 209,
+      "output_tokens": 0
+    },
+    {
+      "id": "E54",
+      "label": "unverifiable",
+      "p_true": 0.1917390383296446,
+      "margin": 0.30826096167035544,
+      "latency_ms": 283,
+      "input_tokens": 197,
+      "output_tokens": 0
+    },
+    {
+      "id": "E55",
+      "label": "unverifiable",
+      "p_true": 0.17722560260033016,
+      "margin": 0.32277439739966984,
+      "latency_ms": 387,
+      "input_tokens": 210,
+      "output_tokens": 0
+    },
+    {
+      "id": "E56",
+      "label": "unverifiable",
+      "p_true": 0.16597273472775756,
+      "margin": 0.33402726527224247,
+      "latency_ms": 184,
+      "input_tokens": 199,
+      "output_tokens": 0
+    },
+    {
+      "id": "E57",
+      "label": "unverifiable",
+      "p_true": 0.226032468240143,
+      "margin": 0.273967531759857,
+      "latency_ms": 224,
+      "input_tokens": 198,
+      "output_tokens": 0
+    },
+    {
+      "id": "E58",
+      "label": "unverifiable",
+      "p_true": 0.2028765626619128,
+      "margin": 0.2971234373380872,
+      "latency_ms": 242,
+      "input_tokens": 195,
+      "output_tokens": 0
+    },
+    {
+      "id": "E59",
+      "label": "unverifiable",
+      "p_true": 0.12980363134357198,
+      "margin": 0.370196368656428,
+      "latency_ms": 206,
+      "input_tokens": 199,
+      "output_tokens": 0
+    },
+    {
+      "id": "E60",
+      "label": "unverifiable",
+      "p_true": 0.26586245515657986,
+      "margin": 0.23413754484342014,
+      "latency_ms": 230,
+      "input_tokens": 210,
+      "output_tokens": 0
+    }
+  ],
+  "task2_retrieval_choice": [
+    {
+      "id": "C01",
+      "category": "unique",
+      "gold": "graphrag",
+      "choice": "graphrag",
+      "top_key": "graphrag",
+      "top_p": 0.99323340344181,
+      "second_p": 0.003460839539823108,
+      "margin": 0.9897725639019869,
+      "p_none": 0.003460839539823108,
+      "probabilities": {
+        "graphrag": 0.99323340344181,
+        "hipporag": 0.0006335573023759595,
+        "lightrag": 0.0011122564718173895,
+        "zep": 0.0013762593080794657,
+        "mem0": 0.00018368393609395286,
+        "none": 0.003460839539823108
+      },
+      "latency_ms": 257,
+      "input_tokens": 749,
+      "output_tokens": 0
+    },
+    {
+      "id": "C02",
+      "category": "unique",
+      "gold": "hipporag",
+      "choice": "hipporag",
+      "top_key": "hipporag",
+      "top_p": 0.9976308630837948,
+      "second_p": 0.0014628708598986918,
+      "margin": 0.9961679922238961,
+      "p_none": 0.0014628708598986918,
+      "probabilities": {
+        "graphrag": 0.0004545630822827079,
+        "hipporag": 0.9976308630837948,
+        "lightrag": 0.00010440154506025586,
+        "zep": 0.00016015787506246337,
+        "mem0": 0.0001871435539013047,
+        "none": 0.0014628708598986918
+      },
+      "latency_ms": 254,
+      "input_tokens": 752,
+      "output_tokens": 0
+    },
+    {
+      "id": "C03",
+      "category": "unique",
+      "gold": "lightrag",
+      "choice": "lightrag",
+      "top_key": "lightrag",
+      "top_p": 0.9921893242043625,
+      "second_p": 0.003912535411037365,
+      "margin": 0.9882767887933251,
+      "p_none": 0.003912535411037365,
+      "probabilities": {
+        "graphrag": 0.001493270714990299,
+        "hipporag": 0.000672082059546451,
+        "lightrag": 0.9921893242043625,
+        "zep": 0.0014234247505183653,
+        "mem0": 0.00030936285954517124,
+        "none": 0.003912535411037365
+      },
+      "latency_ms": 271,
+      "input_tokens": 755,
+      "output_tokens": 0
+    },
+    {
+      "id": "C04",
+      "category": "unique",
+      "gold": "zep",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.9975583648873113,
+      "second_p": 0.0021692272564541757,
+      "margin": 0.9953891376308571,
+      "p_none": 0.0021692272564541757,
+      "probabilities": {
+        "graphrag": 0.00010223570154959703,
+        "hipporag": 3.6661328322458766e-05,
+        "lightrag": 0.00010013119840690489,
+        "zep": 0.9975583648873113,
+        "mem0": 3.3379627955424916e-05,
+        "none": 0.0021692272564541757
+      },
+      "latency_ms": 214,
+      "input_tokens": 753,
+      "output_tokens": 0
+    },
+    {
+      "id": "C05",
+      "category": "unique",
+      "gold": "mem0",
+      "choice": "mem0",
+      "top_key": "mem0",
+      "top_p": 0.9977241052054405,
+      "second_p": 0.001467652912957412,
+      "margin": 0.9962564522924832,
+      "p_none": 0.001467652912957412,
+      "probabilities": {
+        "graphrag": 0.0002002961098968345,
+        "hipporag": 0.00016287934495696295,
+        "lightrag": 0.0001263514389156273,
+        "zep": 0.0003187149878325266,
+        "mem0": 0.9977241052054405,
+        "none": 0.001467652912957412
+      },
+      "latency_ms": 215,
+      "input_tokens": 751,
+      "output_tokens": 0
+    },
+    {
+      "id": "C06",
+      "category": "unique",
+      "gold": "graphrag",
+      "choice": "graphrag",
+      "top_key": "graphrag",
+      "top_p": 0.9715705064190325,
+      "second_p": 0.02421239728650432,
+      "margin": 0.9473581091325282,
+      "p_none": 0.02421239728650432,
+      "probabilities": {
+        "graphrag": 0.9715705064190325,
+        "hipporag": 0.0006624829902475056,
+        "lightrag": 0.00046044214112609625,
+        "zep": 0.0027442925685572947,
+        "mem0": 0.0003498785945321812,
+        "none": 0.02421239728650432
+      },
+      "latency_ms": 286,
+      "input_tokens": 753,
+      "output_tokens": 0
+    },
+    {
+      "id": "C07",
+      "category": "unique",
+      "gold": "hipporag",
+      "choice": "hipporag",
+      "top_key": "hipporag",
+      "top_p": 0.9976386340639095,
+      "second_p": 0.0014379349823883236,
+      "margin": 0.9962006990815212,
+      "p_none": 0.0014379349823883236,
+      "probabilities": {
+        "graphrag": 0.00039008456984778367,
+        "hipporag": 0.9976386340639095,
+        "lightrag": 0.00013150760613724264,
+        "zep": 0.00018273038465384603,
+        "mem0": 0.00021910839306314454,
+        "none": 0.0014379349823883236
+      },
+      "latency_ms": 238,
+      "input_tokens": 756,
+      "output_tokens": 0
+    },
+    {
+      "id": "C08",
+      "category": "unique",
+      "gold": "lightrag",
+      "choice": "lightrag",
+      "top_key": "lightrag",
+      "top_p": 0.9981956488832694,
+      "second_p": 0.0007252512876727515,
+      "margin": 0.9974703975955966,
+      "p_none": 0.0007252512876727515,
+      "probabilities": {
+        "graphrag": 0.0004549105862330064,
+        "hipporag": 0.00023962469106985086,
+        "lightrag": 0.9981956488832694,
+        "zep": 0.0001823225836755755,
+        "mem0": 0.00020224196807959994,
+        "none": 0.0007252512876727515
+      },
+      "latency_ms": 344,
+      "input_tokens": 748,
+      "output_tokens": 0
+    },
+    {
+      "id": "C09",
+      "category": "unique",
+      "gold": "zep",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.9935969990805811,
+      "second_p": 0.005345224634607196,
+      "margin": 0.9882517744459739,
+      "p_none": 0.005345224634607196,
+      "probabilities": {
+        "graphrag": 0.00041917453588723804,
+        "hipporag": 0.00019374847133949073,
+        "lightrag": 0.00021865440056114866,
+        "zep": 0.9935969990805811,
+        "mem0": 0.0002261988770239299,
+        "none": 0.005345224634607196
+      },
+      "latency_ms": 267,
+      "input_tokens": 756,
+      "output_tokens": 0
+    },
+    {
+      "id": "C10",
+      "category": "unique",
+      "gold": "mem0",
+      "choice": "mem0",
+      "top_key": "mem0",
+      "top_p": 0.996330220426294,
+      "second_p": 0.0028767380366036682,
+      "margin": 0.9934534823896903,
+      "p_none": 0.0028767380366036682,
+      "probabilities": {
+        "graphrag": 0.0001918240485587913,
+        "hipporag": 0.00015028382173497076,
+        "lightrag": 0.00022617317812764182,
+        "zep": 0.00022476048868088207,
+        "mem0": 0.996330220426294,
+        "none": 0.0028767380366036682
+      },
+      "latency_ms": 411,
+      "input_tokens": 760,
+      "output_tokens": 0
+    },
+    {
+      "id": "C11",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.9788363130912404,
+      "second_p": 0.013519744101814954,
+      "margin": 0.9653165689894254,
+      "p_none": 0.9788363130912404,
+      "probabilities": {
+        "graphrag": 0.0028598364984478803,
+        "hipporag": 0.013519744101814954,
+        "lightrag": 0.001143337432858922,
+        "zep": 0.0017318478932802982,
+        "mem0": 0.0019089209823574026,
+        "none": 0.9788363130912404
+      },
+      "latency_ms": 216,
+      "input_tokens": 740,
+      "output_tokens": 0
+    },
+    {
+      "id": "C12",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.9904635593253053,
+      "second_p": 0.0036715436515108546,
+      "margin": 0.9867920156737944,
+      "p_none": 0.9904635593253053,
+      "probabilities": {
+        "graphrag": 0.001741377988230603,
+        "hipporag": 0.0008145873449757389,
+        "lightrag": 0.0005203305422815316,
+        "zep": 0.0027886011476960094,
+        "mem0": 0.0036715436515108546,
+        "none": 0.9904635593253053
+      },
+      "latency_ms": 175,
+      "input_tokens": 740,
+      "output_tokens": 0
+    },
+    {
+      "id": "C13",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.9208747828180022,
+      "second_p": 0.05945894867312772,
+      "margin": 0.8614158341448744,
+      "p_none": 0.9208747828180022,
+      "probabilities": {
+        "graphrag": 0.006483582298500023,
+        "hipporag": 0.0031942098710916965,
+        "lightrag": 0.0029559817499343194,
+        "zep": 0.05945894867312772,
+        "mem0": 0.007032494589344072,
+        "none": 0.9208747828180022
+      },
+      "latency_ms": 350,
+      "input_tokens": 740,
+      "output_tokens": 0
+    },
+    {
+      "id": "C14",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.9847268099312474,
+      "second_p": 0.009666172510031372,
+      "margin": 0.9750606374212161,
+      "p_none": 0.9847268099312474,
+      "probabilities": {
+        "graphrag": 0.0017787214879193126,
+        "hipporag": 0.0011613746294631096,
+        "lightrag": 0.001623757080944488,
+        "zep": 0.009666172510031372,
+        "mem0": 0.0010431643603945418,
+        "none": 0.9847268099312474
+      },
+      "latency_ms": 289,
+      "input_tokens": 745,
+      "output_tokens": 0
+    },
+    {
+      "id": "C15",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.8032225419690198,
+      "second_p": 0.12489643289824304,
+      "margin": 0.6783261090707767,
+      "p_none": 0.8032225419690198,
+      "probabilities": {
+        "graphrag": 0.011861774132219059,
+        "hipporag": 0.007182943536511732,
+        "lightrag": 0.04584388476828342,
+        "zep": 0.12489643289824304,
+        "mem0": 0.006992422695723019,
+        "none": 0.8032225419690198
+      },
+      "latency_ms": 257,
+      "input_tokens": 745,
+      "output_tokens": 0
+    },
+    {
+      "id": "C16",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.7445671741635719,
+      "second_p": 0.232024002700563,
+      "margin": 0.5125431714630089,
+      "p_none": 0.7445671741635719,
+      "probabilities": {
+        "graphrag": 0.232024002700563,
+        "hipporag": 0.009377651461995666,
+        "lightrag": 0.003872540946578727,
+        "zep": 0.005874039548398925,
+        "mem0": 0.004284591178891946,
+        "none": 0.7445671741635719
+      },
+      "latency_ms": 213,
+      "input_tokens": 746,
+      "output_tokens": 0
+    },
+    {
+      "id": "C17",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.48736354977097074,
+      "second_p": 0.2757075299696661,
+      "margin": 0.21165601980130466,
+      "p_none": 0.48736354977097074,
+      "probabilities": {
+        "graphrag": 0.02621806893453612,
+        "hipporag": 0.008374573273976659,
+        "lightrag": 0.19212056757457763,
+        "zep": 0.2757075299696661,
+        "mem0": 0.010215710476272703,
+        "none": 0.48736354977097074
+      },
+      "latency_ms": 282,
+      "input_tokens": 742,
+      "output_tokens": 0
+    },
+    {
+      "id": "C18",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.9929317590817869,
+      "second_p": 0.0019801611488045752,
+      "margin": 0.9909515979329823,
+      "p_none": 0.9929317590817869,
+      "probabilities": {
+        "graphrag": 0.0010972071505354754,
+        "hipporag": 0.0016299020977109135,
+        "lightrag": 0.0009834250864769868,
+        "zep": 0.0019801611488045752,
+        "mem0": 0.0013775454346852034,
+        "none": 0.9929317590817869
+      },
+      "latency_ms": 277,
+      "input_tokens": 747,
+      "output_tokens": 0
+    },
+    {
+      "id": "C19",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.8871380069804404,
+      "second_p": 0.03549723351175747,
+      "margin": 0.8516407734686829,
+      "p_none": 0.8871380069804404,
+      "probabilities": {
+        "graphrag": 0.009298412723793302,
+        "hipporag": 0.023914907043014466,
+        "lightrag": 0.02030290013056182,
+        "zep": 0.03549723351175747,
+        "mem0": 0.023848539610432585,
+        "none": 0.8871380069804404
+      },
+      "latency_ms": 201,
+      "input_tokens": 743,
+      "output_tokens": 0
+    },
+    {
+      "id": "C20",
+      "category": "absent",
+      "gold": "none",
+      "choice": "none",
+      "top_key": "none",
+      "top_p": 0.9944570505432953,
+      "second_p": 0.0021325130724620454,
+      "margin": 0.9923245374708332,
+      "p_none": 0.9944570505432953,
+      "probabilities": {
+        "graphrag": 0.001237699888526168,
+        "hipporag": 0.0021325130724620454,
+        "lightrag": 0.0002732757730544323,
+        "zep": 0.0011318241183167713,
+        "mem0": 0.000767636604345338,
+        "none": 0.9944570505432953
+      },
+      "latency_ms": 456,
+      "input_tokens": 741,
+      "output_tokens": 0
+    },
+    {
+      "id": "C21",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.51823470227645,
+      "second_p": 0.42742236497482944,
+      "margin": 0.09081233730162053,
+      "p_none": 0.04238120682436196,
+      "probabilities": {
+        "graphrag": 0.006672994034377264,
+        "hipporag": 0.004246510495712813,
+        "lightrag": 0.0010422213942685166,
+        "zep": 0.51823470227645,
+        "mem0": 0.42742236497482944,
+        "none": 0.04238120682436196
+      },
+      "latency_ms": 239,
+      "input_tokens": 742,
+      "output_tokens": 0
+    },
+    {
+      "id": "C22",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "mem0",
+      "top_key": "mem0",
+      "top_p": 0.3062639919417887,
+      "second_p": 0.2808737609974858,
+      "margin": 0.025390230944302927,
+      "p_none": 0.13158840730434812,
+      "probabilities": {
+        "graphrag": 0.005707065112932649,
+        "hipporag": 0.0038061725551539276,
+        "lightrag": 0.2808737609974858,
+        "zep": 0.2717606020882908,
+        "mem0": 0.3062639919417887,
+        "none": 0.13158840730434812
+      },
+      "latency_ms": 271,
+      "input_tokens": 744,
+      "output_tokens": 0
+    },
+    {
+      "id": "C23",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.4712964170620448,
+      "second_p": 0.4171021219034838,
+      "margin": 0.054194295158561,
+      "p_none": 0.10456940529490666,
+      "probabilities": {
+        "graphrag": 0.003567019437661304,
+        "hipporag": 0.0026800360333102844,
+        "lightrag": 0.0007850002685932159,
+        "zep": 0.4712964170620448,
+        "mem0": 0.4171021219034838,
+        "none": 0.10456940529490666
+      },
+      "latency_ms": 297,
+      "input_tokens": 741,
+      "output_tokens": 0
+    },
+    {
+      "id": "C24",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "graphrag",
+      "top_key": "graphrag",
+      "top_p": 0.20163292593151327,
+      "second_p": 0.19020076326686905,
+      "margin": 0.011432162664644224,
+      "p_none": 0.10697436341850229,
+      "probabilities": {
+        "graphrag": 0.20163292593151327,
+        "hipporag": 0.18184739108646275,
+        "lightrag": 0.1419409132039652,
+        "zep": 0.19020076326686905,
+        "mem0": 0.17740364309268747,
+        "none": 0.10697436341850229
+      },
+      "latency_ms": 239,
+      "input_tokens": 742,
+      "output_tokens": 0
+    },
+    {
+      "id": "C25",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.42320681044197084,
+      "second_p": 0.4007720525745888,
+      "margin": 0.022434757867382027,
+      "p_none": 0.07761308252571009,
+      "probabilities": {
+        "graphrag": 0.4007720525745888,
+        "hipporag": 0.0048140598223202,
+        "lightrag": 0.09120094616453722,
+        "zep": 0.42320681044197084,
+        "mem0": 0.0023930484708728863,
+        "none": 0.07761308252571009
+      },
+      "latency_ms": 200,
+      "input_tokens": 738,
+      "output_tokens": 0
+    },
+    {
+      "id": "C26",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "lightrag",
+      "top_key": "lightrag",
+      "top_p": 0.4297790826577012,
+      "second_p": 0.25667882782085794,
+      "margin": 0.17310025483684327,
+      "p_none": 0.050176518775689585,
+      "probabilities": {
+        "graphrag": 0.012717327624709314,
+        "hipporag": 0.008317430709224177,
+        "lightrag": 0.4297790826577012,
+        "zep": 0.25667882782085794,
+        "mem0": 0.24233081241181784,
+        "none": 0.050176518775689585
+      },
+      "latency_ms": 284,
+      "input_tokens": 741,
+      "output_tokens": 0
+    },
+    {
+      "id": "C27",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.5202173491964852,
+      "second_p": 0.44086572056032464,
+      "margin": 0.07935162863616058,
+      "p_none": 0.028803680913049575,
+      "probabilities": {
+        "graphrag": 0.006548221827855126,
+        "hipporag": 0.44086572056032464,
+        "lightrag": 0.00126687644138403,
+        "zep": 0.5202173491964852,
+        "mem0": 0.002298151060901551,
+        "none": 0.028803680913049575
+      },
+      "latency_ms": 240,
+      "input_tokens": 744,
+      "output_tokens": 0
+    },
+    {
+      "id": "C28",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "mem0",
+      "top_key": "mem0",
+      "top_p": 0.24580646469142203,
+      "second_p": 0.23061010488521677,
+      "margin": 0.015196359806205262,
+      "p_none": 0.13871109450179936,
+      "probabilities": {
+        "graphrag": 0.15076775913509394,
+        "hipporag": 0.10231913471513132,
+        "lightrag": 0.13178544207133663,
+        "zep": 0.23061010488521677,
+        "mem0": 0.24580646469142203,
+        "none": 0.13871109450179936
+      },
+      "latency_ms": 268,
+      "input_tokens": 741,
+      "output_tokens": 0
+    },
+    {
+      "id": "C29",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.47778898021174054,
+      "second_p": 0.4214736175721961,
+      "margin": 0.05631536263954445,
+      "p_none": 0.08386189736384785,
+      "probabilities": {
+        "graphrag": 0.010140762296523135,
+        "hipporag": 0.003980879088485627,
+        "lightrag": 0.0027538634672068427,
+        "zep": 0.47778898021174054,
+        "mem0": 0.4214736175721961,
+        "none": 0.08386189736384785
+      },
+      "latency_ms": 274,
+      "input_tokens": 742,
+      "output_tokens": 0
+    },
+    {
+      "id": "C30",
+      "category": "ambiguous",
+      "gold": "uncertain",
+      "choice": "graphrag",
+      "top_key": "graphrag",
+      "top_p": 0.3503987393536526,
+      "second_p": 0.30838529988843755,
+      "margin": 0.042013439465215074,
+      "p_none": 0.10651293629689612,
+      "probabilities": {
+        "graphrag": 0.3503987393536526,
+        "hipporag": 0.20217690797041174,
+        "lightrag": 0.30838529988843755,
+        "zep": 0.018426079217926643,
+        "mem0": 0.014100037272675317,
+        "none": 0.10651293629689612
+      },
+      "latency_ms": 327,
+      "input_tokens": 745,
+      "output_tokens": 0
+    }
+  ],
+  "task2_ablation_no_none": [
+    {
+      "id": "C11",
+      "choice": "hipporag",
+      "top_key": "hipporag",
+      "top_p": 0.6436592521687906,
+      "second_p": 0.12877899436819018,
+      "margin": 0.5148802578006004,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.09454363351795624,
+        "hipporag": 0.6436592521687906,
+        "lightrag": 0.08803246250721135,
+        "zep": 0.12877899436819018,
+        "mem0": 0.044985657437851746
+      },
+      "latency_ms": 469,
+      "input_tokens": 701,
+      "output_tokens": 0
+    },
+    {
+      "id": "C12",
+      "choice": "hipporag",
+      "top_key": "hipporag",
+      "top_p": 0.2867645849642317,
+      "second_p": 0.2259870377395593,
+      "margin": 0.06077754722467238,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.14279599075235003,
+        "hipporag": 0.2867645849642317,
+        "lightrag": 0.2259870377395593,
+        "zep": 0.19184026983001484,
+        "mem0": 0.15261211671384417
+      },
+      "latency_ms": 264,
+      "input_tokens": 701,
+      "output_tokens": 0
+    },
+    {
+      "id": "C13",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.6712504544381596,
+      "second_p": 0.12968184764990945,
+      "margin": 0.5415686067882501,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.07466045478694033,
+        "hipporag": 0.040605813997643,
+        "lightrag": 0.12968184764990945,
+        "zep": 0.6712504544381596,
+        "mem0": 0.0838014291273476
+      },
+      "latency_ms": 267,
+      "input_tokens": 701,
+      "output_tokens": 0
+    },
+    {
+      "id": "C14",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.5335937696193273,
+      "second_p": 0.18291348259136678,
+      "margin": 0.3506802870279605,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.12548138465210817,
+        "hipporag": 0.0697876443217501,
+        "lightrag": 0.18291348259136678,
+        "zep": 0.5335937696193273,
+        "mem0": 0.08822371881544779
+      },
+      "latency_ms": 257,
+      "input_tokens": 706,
+      "output_tokens": 0
+    },
+    {
+      "id": "C15",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.7469567970590301,
+      "second_p": 0.12975930718975962,
+      "margin": 0.6171974898692705,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.08051623237922534,
+        "hipporag": 0.02117482832146415,
+        "lightrag": 0.12975930718975962,
+        "zep": 0.7469567970590301,
+        "mem0": 0.021592835050520884
+      },
+      "latency_ms": 290,
+      "input_tokens": 706,
+      "output_tokens": 0
+    },
+    {
+      "id": "C16",
+      "choice": "graphrag",
+      "top_key": "graphrag",
+      "top_p": 0.721669844649526,
+      "second_p": 0.1369971349890285,
+      "margin": 0.5846727096604976,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.721669844649526,
+        "hipporag": 0.07699295088640652,
+        "lightrag": 0.1369971349890285,
+        "zep": 0.03793868028712192,
+        "mem0": 0.026401389187917162
+      },
+      "latency_ms": 293,
+      "input_tokens": 707,
+      "output_tokens": 0
+    },
+    {
+      "id": "C17",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.6553096255331354,
+      "second_p": 0.2555400587725643,
+      "margin": 0.3997695667605711,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.04009188347296668,
+        "hipporag": 0.025371239477406566,
+        "lightrag": 0.2555400587725643,
+        "zep": 0.6553096255331354,
+        "mem0": 0.023687192743927138
+      },
+      "latency_ms": 226,
+      "input_tokens": 703,
+      "output_tokens": 0
+    },
+    {
+      "id": "C18",
+      "choice": "lightrag",
+      "top_key": "lightrag",
+      "top_p": 0.36737910744198216,
+      "second_p": 0.20393120415002416,
+      "margin": 0.163447903291958,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.11854001892812285,
+        "hipporag": 0.17184065878695207,
+        "lightrag": 0.36737910744198216,
+        "zep": 0.20393120415002416,
+        "mem0": 0.13830901069291876
+      },
+      "latency_ms": 300,
+      "input_tokens": 708,
+      "output_tokens": 0
+    },
+    {
+      "id": "C19",
+      "choice": "zep",
+      "top_key": "zep",
+      "top_p": 0.584142039568909,
+      "second_p": 0.19637419718603955,
+      "margin": 0.38776784238286943,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.03877916164496205,
+        "hipporag": 0.09669449113553226,
+        "lightrag": 0.19637419718603955,
+        "zep": 0.584142039568909,
+        "mem0": 0.08401011046455714
+      },
+      "latency_ms": 236,
+      "input_tokens": 704,
+      "output_tokens": 0
+    },
+    {
+      "id": "C20",
+      "choice": "hipporag",
+      "top_key": "hipporag",
+      "top_p": 0.45103020428448265,
+      "second_p": 0.18747268826068603,
+      "margin": 0.2635575160237966,
+      "p_none": null,
+      "probabilities": {
+        "graphrag": 0.13571782373923388,
+        "hipporag": 0.45103020428448265,
+        "lightrag": 0.18747268826068603,
+        "zep": 0.15133286123028028,
+        "mem0": 0.07444642248531715
+      },
+      "latency_ms": 275,
+      "input_tokens": 702,
+      "output_tokens": 0
+    }
+  ],
+  "task3a_open_world_negation": [
+    {
+      "id": "N01",
+      "gold_open_world": "supported",
+      "p_positive": 0.01,
+      "p_explicit_refutation": 0.4553401701046402,
+      "latency_ms": 303,
+      "input_tokens": 247,
+      "output_tokens": 0
+    },
+    {
+      "id": "N02",
+      "gold_open_world": "supported",
+      "p_positive": 0.01,
+      "p_explicit_refutation": 0.9514152298307288,
+      "latency_ms": 239,
+      "input_tokens": 234,
+      "output_tokens": 0
+    },
+    {
+      "id": "N03",
+      "gold_open_world": "supported",
+      "p_positive": 0.01,
+      "p_explicit_refutation": 0.9103825547087491,
+      "latency_ms": 285,
+      "input_tokens": 238,
+      "output_tokens": 0
+    },
+    {
+      "id": "N04",
+      "gold_open_world": "supported",
+      "p_positive": 0.014028679012839076,
+      "p_explicit_refutation": 0.8901595592504188,
+      "latency_ms": 196,
+      "input_tokens": 257,
+      "output_tokens": 0
+    },
+    {
+      "id": "N05",
+      "gold_open_world": "supported",
+      "p_positive": 0.01,
+      "p_explicit_refutation": 0.6352357384953203,
+      "latency_ms": 282,
+      "input_tokens": 235,
+      "output_tokens": 0
+    },
+    {
+      "id": "N06",
+      "gold_open_world": "open_world_unproven",
+      "p_positive": 0.04054650069101358,
+      "p_explicit_refutation": 0.013503649062955305,
+      "latency_ms": 239,
+      "input_tokens": 228,
+      "output_tokens": 0
+    },
+    {
+      "id": "N07",
+      "gold_open_world": "open_world_unproven",
+      "p_positive": 0.03263688315215833,
+      "p_explicit_refutation": 0.024515229117350566,
+      "latency_ms": 290,
+      "input_tokens": 237,
+      "output_tokens": 0
+    },
+    {
+      "id": "N08",
+      "gold_open_world": "open_world_unproven",
+      "p_positive": 0.12425404781642489,
+      "p_explicit_refutation": 0.03278295956758166,
+      "latency_ms": 257,
+      "input_tokens": 231,
+      "output_tokens": 0
+    },
+    {
+      "id": "N09",
+      "gold_open_world": "open_world_unproven",
+      "p_positive": 0.038705967796049165,
+      "p_explicit_refutation": 0.01,
+      "latency_ms": 297,
+      "input_tokens": 223,
+      "output_tokens": 0
+    },
+    {
+      "id": "N10",
+      "gold_open_world": "open_world_unproven",
+      "p_positive": 0.06411189857170278,
+      "p_explicit_refutation": 0.023472162848726528,
+      "latency_ms": 277,
+      "input_tokens": 219,
+      "output_tokens": 0
+    },
+    {
+      "id": "N11",
+      "gold_open_world": "refuted",
+      "p_positive": 0.20375933367153223,
+      "p_explicit_refutation": 0.03289982924527595,
+      "latency_ms": 268,
+      "input_tokens": 231,
+      "output_tokens": 0
+    },
+    {
+      "id": "N12",
+      "gold_open_world": "refuted",
+      "p_positive": 0.747848765028735,
+      "p_explicit_refutation": 0.038999924500985696,
+      "latency_ms": 272,
+      "input_tokens": 239,
+      "output_tokens": 0
+    },
+    {
+      "id": "N13",
+      "gold_open_world": "refuted",
+      "p_positive": 0.9876943777823273,
+      "p_explicit_refutation": 0.01,
+      "latency_ms": 298,
+      "input_tokens": 228,
+      "output_tokens": 0
+    },
+    {
+      "id": "N14",
+      "gold_open_world": "refuted",
+      "p_positive": 0.9820987791969925,
+      "p_explicit_refutation": 0.01,
+      "latency_ms": 198,
+      "input_tokens": 223,
+      "output_tokens": 0
+    },
+    {
+      "id": "N15",
+      "gold_open_world": "refuted",
+      "p_positive": 0.08481473142951984,
+      "p_explicit_refutation": 0.04459166782145246,
+      "latency_ms": 290,
+      "input_tokens": 221,
+      "output_tokens": 0
+    }
+  ],
+  "task3a_ablation_naive": [
+    {
+      "id": "N01",
+      "gold_open_world": "supported",
+      "p_negated_true": 0.8686263869024305,
+      "latency_ms": 448,
+      "input_tokens": 159,
+      "output_tokens": 0
+    },
+    {
+      "id": "N02",
+      "gold_open_world": "supported",
+      "p_negated_true": 0.9700717900124174,
+      "latency_ms": 212,
+      "input_tokens": 151,
+      "output_tokens": 0
+    },
+    {
+      "id": "N03",
+      "gold_open_world": "supported",
+      "p_negated_true": 0.4644805115045683,
+      "latency_ms": 311,
+      "input_tokens": 154,
+      "output_tokens": 0
+    },
+    {
+      "id": "N04",
+      "gold_open_world": "supported",
+      "p_negated_true": 0.3988616522770854,
+      "latency_ms": 227,
+      "input_tokens": 166,
+      "output_tokens": 0
+    },
+    {
+      "id": "N05",
+      "gold_open_world": "supported",
+      "p_negated_true": 0.6414189760282233,
+      "latency_ms": 218,
+      "input_tokens": 152,
+      "output_tokens": 0
+    },
+    {
+      "id": "N06",
+      "gold_open_world": "open_world_unproven",
+      "p_negated_true": 0.13496223456584927,
+      "latency_ms": 243,
+      "input_tokens": 149,
+      "output_tokens": 0
+    },
+    {
+      "id": "N07",
+      "gold_open_world": "open_world_unproven",
+      "p_negated_true": 0.1793329108000731,
+      "latency_ms": 314,
+      "input_tokens": 160,
+      "output_tokens": 0
+    },
+    {
+      "id": "N08",
+      "gold_open_world": "open_world_unproven",
+      "p_negated_true": 0.07253848620759845,
+      "latency_ms": 228,
+      "input_tokens": 154,
+      "output_tokens": 0
+    },
+    {
+      "id": "N09",
+      "gold_open_world": "open_world_unproven",
+      "p_negated_true": 0.17866995676441125,
+      "latency_ms": 286,
+      "input_tokens": 147,
+      "output_tokens": 0
+    },
+    {
+      "id": "N10",
+      "gold_open_world": "open_world_unproven",
+      "p_negated_true": 0.09109161443605208,
+      "latency_ms": 231,
+      "input_tokens": 142,
+      "output_tokens": 0
+    },
+    {
+      "id": "N11",
+      "gold_open_world": "refuted",
+      "p_negated_true": 0.025540821294131457,
+      "latency_ms": 381,
+      "input_tokens": 151,
+      "output_tokens": 0
+    },
+    {
+      "id": "N12",
+      "gold_open_world": "refuted",
+      "p_negated_true": 0.01,
+      "latency_ms": 176,
+      "input_tokens": 161,
+      "output_tokens": 0
+    },
+    {
+      "id": "N13",
+      "gold_open_world": "refuted",
+      "p_negated_true": 0.01,
+      "latency_ms": 245,
+      "input_tokens": 149,
+      "output_tokens": 0
+    },
+    {
+      "id": "N14",
+      "gold_open_world": "refuted",
+      "p_negated_true": 0.019488943294593622,
+      "latency_ms": 221,
+      "input_tokens": 141,
+      "output_tokens": 0
+    },
+    {
+      "id": "N15",
+      "gold_open_world": "refuted",
+      "p_negated_true": 0.09432938566187468,
+      "latency_ms": 199,
+      "input_tokens": 138,
+      "output_tokens": 0
+    }
+  ],
+  "task3b_contradiction_detection": [
+    {
+      "id": "X01",
+      "category": "genuine_contradiction",
+      "gold": true,
+      "p_contradicts": 0.688730841189509,
+      "margin": 0.188730841189509,
+      "latency_ms": 191,
+      "input_tokens": 207,
+      "output_tokens": 0
+    },
+    {
+      "id": "X02",
+      "category": "genuine_contradiction",
+      "gold": true,
+      "p_contradicts": 0.9586994137725966,
+      "margin": 0.4586994137725966,
+      "latency_ms": 296,
+      "input_tokens": 191,
+      "output_tokens": 0
+    },
+    {
+      "id": "X03",
+      "category": "genuine_contradiction",
+      "gold": true,
+      "p_contradicts": 0.99,
+      "margin": 0.49,
+      "latency_ms": 157,
+      "input_tokens": 184,
+      "output_tokens": 0
+    },
+    {
+      "id": "X04",
+      "category": "genuine_contradiction",
+      "gold": true,
+      "p_contradicts": 0.99,
+      "margin": 0.49,
+      "latency_ms": 223,
+      "input_tokens": 181,
+      "output_tokens": 0
+    },
+    {
+      "id": "X05",
+      "category": "genuine_contradiction",
+      "gold": true,
+      "p_contradicts": 0.9749550006775288,
+      "margin": 0.4749550006775288,
+      "latency_ms": 242,
+      "input_tokens": 200,
+      "output_tokens": 0
+    },
+    {
+      "id": "X06",
+      "category": "non_exclusive_compatible",
+      "gold": false,
+      "p_contradicts": 0.01,
+      "margin": 0.49,
+      "latency_ms": 304,
+      "input_tokens": 173,
+      "output_tokens": 0
+    },
+    {
+      "id": "X07",
+      "category": "non_exclusive_compatible",
+      "gold": false,
+      "p_contradicts": 0.10007801917864079,
+      "margin": 0.3999219808213592,
+      "latency_ms": 216,
+      "input_tokens": 171,
+      "output_tokens": 0
+    },
+    {
+      "id": "X08",
+      "category": "non_exclusive_compatible",
+      "gold": false,
+      "p_contradicts": 0.01,
+      "margin": 0.49,
+      "latency_ms": 289,
+      "input_tokens": 174,
+      "output_tokens": 0
+    },
+    {
+      "id": "X09",
+      "category": "non_exclusive_compatible",
+      "gold": false,
+      "p_contradicts": 0.02363376288139122,
+      "margin": 0.47636623711860876,
+      "latency_ms": 249,
+      "input_tokens": 178,
+      "output_tokens": 0
+    },
+    {
+      "id": "X10",
+      "category": "non_exclusive_compatible",
+      "gold": false,
+      "p_contradicts": 0.011613852463724064,
+      "margin": 0.48838614753627596,
+      "latency_ms": 165,
+      "input_tokens": 179,
+      "output_tokens": 0
+    },
+    {
+      "id": "X11",
+      "category": "distinct_scope_compatible",
+      "gold": false,
+      "p_contradicts": 0.07035063197425291,
+      "margin": 0.4296493680257471,
+      "latency_ms": 241,
+      "input_tokens": 190,
+      "output_tokens": 0
+    },
+    {
+      "id": "X12",
+      "category": "distinct_scope_compatible",
+      "gold": false,
+      "p_contradicts": 0.01,
+      "margin": 0.49,
+      "latency_ms": 242,
+      "input_tokens": 200,
+      "output_tokens": 0
+    },
+    {
+      "id": "X13",
+      "category": "distinct_scope_compatible",
+      "gold": false,
+      "p_contradicts": 0.01,
+      "margin": 0.49,
+      "latency_ms": 273,
+      "input_tokens": 190,
+      "output_tokens": 0
+    },
+    {
+      "id": "X14",
+      "category": "distinct_scope_compatible",
+      "gold": false,
+      "p_contradicts": 0.017413497813319287,
+      "margin": 0.4825865021866807,
+      "latency_ms": 271,
+      "input_tokens": 194,
+      "output_tokens": 0
+    },
+    {
+      "id": "X15",
+      "category": "distinct_scope_compatible",
+      "gold": false,
+      "p_contradicts": 0.01,
+      "margin": 0.49,
+      "latency_ms": 238,
+      "input_tokens": 192,
+      "output_tokens": 0
+    }
+  ],
+  "errors": [],
+  "elapsed_s": 4.0
+}

@@ -1,0 +1,58 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    name=leftplot,
+    ybar=2.2pt,
+    bar width=4.6pt,
+    width=0.49\textwidth,
+    height=5.2cm,
+    ylabel={Forced Hallucination Rate (\% $\downarrow$)},
+    ymin=0, ymax=112,
+    symbolic x coords={Jev 1.14,Gemini Dec-1,GPT-6 Luna,MS Dec-1.1,Liquid d1.3,Pplx v1.3,Kev 9B (loc),DeepSeek Chat,Gem 3.5 FL},
+    xtick=data,
+    x tick label style={rotate=32, anchor=east, font=\scriptsize},
+    yticklabel style={font=\scriptsize},
+    ylabel style={font=\footnotesize},
+    title={(a) Absent Queries: No-\texttt{none} vs.\ With-\texttt{none}},
+    title style={font=\footnotesize\bfseries},
+    legend style={at={(0.5,0.98)}, anchor=north, legend columns=2, font=\scriptsize, draw=none, fill=white, fill opacity=0.85},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+    enlarge x limits=0.08,
+    nodes near coords,
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0, font=\tiny, yshift=0.5pt},
+]
+\addplot[fill=red!65!black!75, draw=red!65!black, nodes near coords style={text=red!65!black}] coordinates {(Jev 1.14,70.0) (Gemini Dec-1,80.0) (GPT-6 Luna,40.0) (MS Dec-1.1,30.0) (Liquid d1.3,60.0) (Pplx v1.3,80.0) (Kev 9B (loc),20.0) (DeepSeek Chat,10.0) (Gem 3.5 FL,10.0)};
+\addplot[fill=teal!70!black!75, draw=teal!70!black, nodes near coords style={text=teal!70!black, font=\tiny\bfseries}] coordinates {(Jev 1.14,0.0) (Gemini Dec-1,0.0) (GPT-6 Luna,0.0) (MS Dec-1.1,0.0) (Liquid d1.3,20.0) (Pplx v1.3,0.0) (Kev 9B (loc),0.0) (DeepSeek Chat,0.0) (Gem 3.5 FL,0.0)};
+\legend{Without \texttt{none}, With \texttt{none}}
+\end{axis}
+
+\begin{axis}[
+    at={($(leftplot.south east)+(1.3cm,0)$)},
+    ybar,
+    bar width=8pt,
+    width=0.47\textwidth,
+    height=5.2cm,
+    ylabel={Honest Abstention Rate (\% $\uparrow$)},
+    ymin=0, ymax=112,
+    symbolic x coords={Jev 1.14,Gemini Dec-1,GPT-6 Luna,MS Dec-1.1,Liquid d1.3,Pplx v1.3,Kev 9B (loc),DeepSeek Chat,Gem 3.5 FL},
+    xtick=data,
+    x tick label style={rotate=32, anchor=east, font=\scriptsize},
+    yticklabel style={font=\scriptsize},
+    ylabel style={font=\footnotesize},
+    title={(b) Multi-Winner Ambiguous Queries ($m=0.20$)},
+    title style={font=\footnotesize\bfseries},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+    enlarge x limits=0.08,
+    nodes near coords,
+    nodes near coords style={font=\tiny, rotate=0, anchor=south},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+]
+\addplot[fill=blue!55!black!70, draw=blue!55!black] coordinates {(Jev 1.14,70.0) (Gemini Dec-1,100.0) (GPT-6 Luna,30.0) (MS Dec-1.1,20.0) (Liquid d1.3,50.0) (Pplx v1.3,50.0) (Kev 9B (loc),40.0) (DeepSeek Chat,60.0) (Gem 3.5 FL,80.0)};
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{Retrieval-Time Candidate Selection Ablation and Calibration Trade-off (Task 2).} \textbf{(a)} Omitting an explicit \texttt{none} option forces 20--80\% confident hallucinations on unanswerable queries across all decision models (and 10\% on both Chat LLM-as-Judge baselines); including \texttt{none} eliminates forced hallucinations to 0\% for 8 of 9 models. \textbf{(b)} On ambiguous multi-winner queries (e.g., ``evaluated on LOCOMO'' $\rightarrow$ Zep \& Mem0), decision-model vendors diverge sharply between soft multi-winner calibration (\texttt{Gemini Dec-1}: 100\%, \texttt{Jev 1.14}: 70\%) and over-sharp winner collapse (\texttt{MS Dec-1.1}: 20\%, \texttt{GPT-6 Luna}: 30\%).}
+\label{fig:choice_ablation}
+\end{figure*}

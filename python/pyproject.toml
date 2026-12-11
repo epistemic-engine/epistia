@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "epistia"
+version = "0.6.2"
+description = "Python SDK for Epistia — an epistemic knowledge graph engine with calibrated decision models, Open-World semantics, bi-temporal overlay layers, and isolated app-state."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Friso ten Bosch" }
+]
+keywords = ["knowledge-graph", "graphrag", "epistemic", "rag", "mcp", "sqlite", "decision-models"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/epistemic-engine/epistia"
+Repository = "https://github.com/epistemic-engine/epistia"
+Issues = "https://github.com/epistemic-engine/epistia/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+epistia = ["py.typed"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 110
+src = ["src"]

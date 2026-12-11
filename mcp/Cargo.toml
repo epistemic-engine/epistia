@@ -1,0 +1,36 @@
+[package]
+name = "epistia-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "MCP stdio server exposing Epistia as operational AI memory and context-graph reasoning"
+
+[lib]
+name = "epistia_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "epistia-mcp"
+path = "src/main.rs"
+
+[features]
+default = []
+postgres = ["epistia/postgres", "epistia-view/postgres"]
+
+[dependencies]
+epistia = { path = "../epistia" }
+epistia-ask = { path = "../ask" }
+epistia-ingest = { path = "../ingestion" }
+epistia-view = { path = "../view" }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "sync", "time"] }
+uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+tower = { version = "0.5", features = ["util"] }
