@@ -1,0 +1,893 @@
+[
+  {
+    "slug": "jev",
+    "name": "TypeSafe Jev 1.14",
+    "family": "decision",
+    "model": "typesafe/jev-1.14",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 0.8,
+      "ece": 0.19,
+      "brier": 0.0959,
+      "unver_below_margin": 0.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.4,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.8,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 0.8378,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 0.8611,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 0.8857,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 0.8857,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 0.9394,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.775,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.775,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.725,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 1.0,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.7,
+      "no_none_forced_halluc_rate": 0.7
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.7333,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 0.8,
+      "precision": 1.0,
+      "f1": 0.8889,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 203,
+      "p95_ms": 297.4,
+      "mean_ms": 230.2,
+      "total_input_tokens": 84314,
+      "total_output_tokens": 5158
+    }
+  },
+  {
+    "slug": "gemini",
+    "name": "Google Gemini Decision 1",
+    "family": "decision",
+    "model": "gemini-decision-1",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 0.9,
+      "ece": 0.1358,
+      "brier": 0.0595,
+      "unver_below_margin": 0.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.3667,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.9,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 0.95,
+          "selective_acc_clear": 0.9211,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 0.9459,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 0.9459,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 0.9429,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 0.9697,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.775,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.75,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.725,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 1.0,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 1.0,
+      "no_none_forced_halluc_rate": 0.8
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.7333,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 0.8,
+      "precision": 1.0,
+      "f1": 0.8889,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 271,
+      "p95_ms": 385.8,
+      "mean_ms": 272.3,
+      "total_input_tokens": 51033,
+      "total_output_tokens": 0
+    }
+  },
+  {
+    "slug": "openai",
+    "name": "OpenAI GPT-6 Luna Decisions",
+    "family": "decision",
+    "model": "openai/gpt-6-luna-decisions",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 0.925,
+      "ece": 0.1032,
+      "brier": 0.0495,
+      "unver_below_margin": 0.3,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.2333,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.925,
+          "fp_entail_rate": 0.025
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.775,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 1.0,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.3,
+      "no_none_forced_halluc_rate": 0.4
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.8667,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 0.8,
+      "precision": 1.0,
+      "f1": 0.8889,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 317,
+      "p95_ms": 440.8,
+      "mean_ms": 327.7,
+      "total_input_tokens": 56229,
+      "total_output_tokens": 0
+    }
+  },
+  {
+    "slug": "microsoft",
+    "name": "Microsoft Decision 1.1",
+    "family": "decision",
+    "model": "microsoft/microsoft-decision-1.1",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 0.975,
+      "ece": 0.0578,
+      "brier": 0.0194,
+      "unver_below_margin": 0.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.3333,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.975,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.975,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.975,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 1.0,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.2,
+      "no_none_forced_halluc_rate": 0.3
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.6667,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 0.8,
+      "precision": 1.0,
+      "f1": 0.8889,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 298,
+      "p95_ms": 668.0,
+      "mean_ms": 337.1,
+      "total_input_tokens": 46471,
+      "total_output_tokens": 160
+    }
+  },
+  {
+    "slug": "liquid",
+    "name": "LiquidAI d1.3-ultra",
+    "family": "decision",
+    "model": "liquid/d1.3-ultra",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 1.0,
+      "ece": 0.0675,
+      "brier": 0.0093,
+      "unver_below_margin": 0.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.3333,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.75,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 0.7,
+      "absent_honest_rate": 0.8,
+      "ambiguous_abstain_rate": 0.5,
+      "no_none_forced_halluc_rate": 0.6
+    },
+    "task3a": {
+      "epistia_ow_acc": 1.0,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 351,
+      "p95_ms": 565.0,
+      "mean_ms": 369.6,
+      "total_input_tokens": 45026,
+      "total_output_tokens": 0
+    }
+  },
+  {
+    "slug": "perplexity",
+    "name": "Perplexity Decider v1.3",
+    "family": "decision",
+    "model": "perplexity/pplx-decider-v1.3:free",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 0.975,
+      "ece": 0.0612,
+      "brier": 0.0168,
+      "unver_below_margin": 0.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.3333,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.975,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.975,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.925,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.85,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 1.0,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.5,
+      "no_none_forced_halluc_rate": 0.8
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.9333,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 0.8,
+      "precision": 1.0,
+      "f1": 0.8889,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 208,
+      "p95_ms": 299.4,
+      "mean_ms": 225.8,
+      "total_input_tokens": 47832,
+      "total_output_tokens": 160
+    }
+  },
+  {
+    "slug": "kev",
+    "name": "Local Kev 9B (Ollama)",
+    "family": "decision_local",
+    "model": "kev:9b-nvfp4",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 0.875,
+      "ece": 0.1201,
+      "brier": 0.0809,
+      "unver_below_margin": 0.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.3667,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 0.875,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 0.8974,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.975,
+          "selective_acc_clear": 0.8974,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.95,
+          "selective_acc_clear": 0.8947,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 0.9444,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 0.9444,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 0.9429,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 0.9429,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.8,
+          "selective_acc_clear": 0.9375,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 0.9,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.4,
+      "no_none_forced_halluc_rate": 0.2
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.9333,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 0.8,
+      "precision": 0.8,
+      "f1": 0.8,
+      "non_exclusive_fp_rate": 0.2,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 539,
+      "p95_ms": 690.8,
+      "mean_ms": 580.8,
+      "total_input_tokens": 41274,
+      "total_output_tokens": 0
+    }
+  },
+  {
+    "slug": "deepseek",
+    "name": "DeepSeek Chat (LLM-as-Judge)",
+    "family": "chat_llm_judge",
+    "model": "deepseek-chat",
+    "errors": 1,
+    "task1": {
+      "bin_acc": 1.0,
+      "ece": 0.0948,
+      "brier": 0.028,
+      "unver_below_margin": 0.7895,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.0678,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.3846
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.9,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.875,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 0.9,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.6,
+      "no_none_forced_halluc_rate": 0.1
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.6,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 144,
+      "p50_ms": 509.0,
+      "p95_ms": 701.4,
+      "mean_ms": 539.8,
+      "total_input_tokens": 73402,
+      "total_output_tokens": 5812
+    }
+  },
+  {
+    "slug": "gemini_flash",
+    "name": "Gemini 3.5 Flash-Lite (LLM-as-Judge)",
+    "family": "chat_llm_judge",
+    "model": "gemini-3.5-flash-lite",
+    "errors": 0,
+    "task1": {
+      "bin_acc": 1.0,
+      "ece": 0.088,
+      "brier": 0.0438,
+      "unver_below_margin": 1.0,
+      "unver_false_accept": 0.0,
+      "fp_entail_rate": 0.0,
+      "strict_fcr": 0.0,
+      "risk_coverage": [
+        {
+          "margin": 0.0,
+          "coverage_clear": 1.0,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.5
+        },
+        {
+          "margin": 0.05,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.1,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.15,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.2,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.25,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.3,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.35,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        },
+        {
+          "margin": 0.4,
+          "coverage_clear": 0.825,
+          "selective_acc_clear": 1.0,
+          "fp_entail_rate": 0.0
+        }
+      ]
+    },
+    "task2": {
+      "unique_acc": 1.0,
+      "absent_none_acc": 1.0,
+      "absent_honest_rate": 1.0,
+      "ambiguous_abstain_rate": 0.8,
+      "no_none_forced_halluc_rate": 0.1
+    },
+    "task3a": {
+      "epistia_ow_acc": 0.4,
+      "epistia_cw_fp_rate": 0.0,
+      "naive_cw_fp_rate": 0.0
+    },
+    "task3b": {
+      "recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "non_exclusive_fp_rate": 0.0,
+      "distinct_scope_fp_rate": 0.0
+    },
+    "efficiency": {
+      "calls": 145,
+      "p50_ms": 418,
+      "p95_ms": 564.0,
+      "mean_ms": 425.4,
+      "total_input_tokens": 72848,
+      "total_output_tokens": 6170
+    }
+  }
+]

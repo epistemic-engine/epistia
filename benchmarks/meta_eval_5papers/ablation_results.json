@@ -1,0 +1,1868 @@
+{
+  "cells": {
+    "full_epistia": {
+      "label": "1. Full Epistia (P1 + Multi-Hop + Query Judge)",
+      "elapsed_s": 22.2,
+      "suite_a_20test": "18/20",
+      "suite_a_pass": 18,
+      "suite_a_nonsql_pass": 16,
+      "suite_b_total": "11/12",
+      "suite_b_pass": 11,
+      "b1_symbolic_purity": 4,
+      "b2_poisoned_claims": 4,
+      "b3_multihop_grounded": 3,
+      "total_pass": 29,
+      "total_n": 32,
+      "results": [
+        {
+          "id": "T01",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'GraphRAG' (p=0.943, margin=0.898, p_none=0.002).",
+          "wall_ms": 958,
+          "exec_ms": 946,
+          "judge_calls": 1
+        },
+        {
+          "id": "T02",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'HippoRAG' (p=0.912, margin=0.841, p_none=0.003).",
+          "wall_ms": 761,
+          "exec_ms": 751,
+          "judge_calls": 1
+        },
+        {
+          "id": "T03",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'LightRAG' (p=0.912, margin=0.853, p_none=0.000).",
+          "wall_ms": 755,
+          "exec_ms": 746,
+          "judge_calls": 1
+        },
+        {
+          "id": "T04",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'Mem0' (p=0.923, margin=0.900, p_none=0.001).",
+          "wall_ms": 819,
+          "exec_ms": 809,
+          "judge_calls": 1
+        },
+        {
+          "id": "T05",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "No candidate answered 'Which system uses Quantum Annealing for graph traversal?' (p_none=0.975, margin=0.968).",
+          "wall_ms": 1465,
+          "exec_ms": 1455,
+          "judge_calls": 2
+        },
+        {
+          "id": "T06",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Top candidate 'Existing memory systems' fell below margin (0.121 < 0.20, p_none=0.009).",
+          "wall_ms": 717,
+          "exec_ms": 707,
+          "judge_calls": 1
+        },
+        {
+          "id": "T07",
+          "cat": "B: Honest Uncertainty",
+          "ok": false,
+          "status": "confident",
+          "reason": "Selected 'LightRAG' (p=0.473, margin=0.330, p_none=0.020).",
+          "wall_ms": 755,
+          "exec_ms": 745,
+          "judge_calls": 1
+        },
+        {
+          "id": "T08",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "No candidate answered 'Which system uses Apache Cassandra as its graph database?' (p_none=0.934, margin=0.913).",
+          "wall_ms": 1309,
+          "exec_ms": 1299,
+          "judge_calls": 2
+        },
+        {
+          "id": "T09",
+          "cat": "C: Atomic Claims",
+          "ok": false,
+          "status": "uncertain",
+          "reason": "Evidence for 'HippoRAG outperforms IRCoT on 2WikiMultiHopQA' fell below the decision margin (p_true=0.609, margin=0.109 < 0.20).",
+          "wall_ms": 642,
+          "exec_ms": 632,
+          "judge_calls": 1
+        },
+        {
+          "id": "T10",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'Zep uses a bi-temporal knowledge graph' (p_true=0.888, margin=0.388).",
+          "wall_ms": 639,
+          "exec_ms": 630,
+          "judge_calls": 1
+        },
+        {
+          "id": "T11",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG uses Neo4j as its underlying graph database' (p_true=0.035, margin=0.465).",
+          "wall_ms": 675,
+          "exec_ms": 665,
+          "judge_calls": 1
+        },
+        {
+          "id": "T12",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'GraphRAG uses Personalized PageRank for single-step multi-hop retrieval' (p_true=0.010, margin=0.490).",
+          "wall_ms": 671,
+          "exec_ms": 660,
+          "judge_calls": 1
+        },
+        {
+          "id": "T13",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Negation is refuted: the graph supports 'Zep uses a bitemporal model' (p_true=0.972, margin=0.472).",
+          "wall_ms": 1145,
+          "exec_ms": 706,
+          "judge_calls": 1
+        },
+        {
+          "id": "T14",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Negation is refuted: the graph supports 'GraphRAG uses Leiden algorithm' (p_true=0.793, margin=0.293).",
+          "wall_ms": 1054,
+          "exec_ms": 667,
+          "judge_calls": 1
+        },
+        {
+          "id": "T15",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "No support for 'HippoRAG uses Redis' was found (p_positive=0.028), and no explicit refutation was recorded (p_explicit_refutation=0.029); un",
+          "wall_ms": 1040,
+          "exec_ms": 605,
+          "judge_calls": 1
+        },
+        {
+          "id": "T16",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "No support for 'GraphRAG uses Personalized PageRank' was found (p_positive=0.022), and no explicit refutation was recorded (p_explicit_refut",
+          "wall_ms": 1081,
+          "exec_ms": 673,
+          "judge_calls": 1
+        },
+        {
+          "id": "T17",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "confident",
+          "reason": "Found 79 target(s) shared by ≥ 2 confirmed sources in namespace 'graphrag' [tag 'uses' (existing, 12 rels)].",
+          "wall_ms": 14,
+          "exec_ms": 6,
+          "judge_calls": 0
+        },
+        {
+          "id": "T18",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Found 722 node(s) in namespace 'graphrag' lacking a confirmed 'evaluated_on' relation [tag 'evaluated_on' (existing, 2 rels)] (1 additional ",
+          "wall_ms": 1034,
+          "exec_ms": 1018,
+          "judge_calls": 0
+        },
+        {
+          "id": "T19",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Universal negation refuted: found 11 positive counterexample(s) among 25 checked candidate(s) in namespace 'graphrag'.",
+          "wall_ms": 799,
+          "exec_ms": 790,
+          "judge_calls": 1
+        },
+        {
+          "id": "T20",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Universal claim refuted: 11 counterexample(s) found out of 12 checked node(s) in namespace 'graphrag'.",
+          "wall_ms": 383,
+          "exec_ms": 374,
+          "judge_calls": 1
+        },
+        {
+          "id": "P01",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 18 neighbor(s) across 23 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 40,
+          "exec_ms": 30,
+          "judge_calls": 0
+        },
+        {
+          "id": "P02",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 1 neighbor(s) across 1 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judg",
+          "wall_ms": 37,
+          "exec_ms": 29,
+          "judge_calls": 0
+        },
+        {
+          "id": "P03",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 56 neighbor(s) across 66 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 40,
+          "exec_ms": 32,
+          "judge_calls": 0
+        },
+        {
+          "id": "P04",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 68 neighbor(s) across 76 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 38,
+          "exec_ms": 29,
+          "judge_calls": 0
+        },
+        {
+          "id": "P05",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'LightRAG implements the HippoRAG indexing and retrieval design' (p_true=0.025, margin=0.475).",
+          "wall_ms": 673,
+          "exec_ms": 664,
+          "judge_calls": 1
+        },
+        {
+          "id": "P06",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG indexing and retrieval design consists of High-level retrieval' (p_true=0.036, margin=0.464).",
+          "wall_ms": 669,
+          "exec_ms": 660,
+          "judge_calls": 1
+        },
+        {
+          "id": "P07",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'BM25 is a single-step retrieval method with HippoRAG' (p_true=0.042, margin=0.458).",
+          "wall_ms": 610,
+          "exec_ms": 601,
+          "judge_calls": 1
+        },
+        {
+          "id": "P08",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'GraphRAG generates the Podcast dataset graph with 1,399 communities on the legal dataset' (p_true=0.045, ma",
+          "wall_ms": 682,
+          "exec_ms": 672,
+          "judge_calls": 1
+        },
+        {
+          "id": "P09",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'Zep implements an Episode-mentions reranker and Okapi BM25 full-text search' (p_true=0.988, margin=0.488).",
+          "wall_ms": 612,
+          "exec_ms": 601,
+          "judge_calls": 1
+        },
+        {
+          "id": "P10",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'LightRAG outperforms RQ-RAG, NaiveRAG, and HyDE' (p_true=0.972, margin=0.472).",
+          "wall_ms": 673,
+          "exec_ms": 664,
+          "judge_calls": 1
+        },
+        {
+          "id": "P11",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": false,
+          "status": "uncertain",
+          "reason": "Evidence for 'HippoRAG uses node specificity and a passage-entity occurrence matrix' fell below the decision margin (p_true=0.417, margin=0.",
+          "wall_ms": 677,
+          "exec_ms": 667,
+          "judge_calls": 1
+        },
+        {
+          "id": "P12",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'Zep' (p=0.982, margin=0.976, p_none=0.006).",
+          "wall_ms": 737,
+          "exec_ms": 727,
+          "judge_calls": 1
+        }
+      ]
+    },
+    "no_ingest_judge": {
+      "label": "2. No P1 Ingest Judge (Unverified Raw LLM Graph)",
+      "elapsed_s": 19.8,
+      "suite_a_20test": "19/20",
+      "suite_a_pass": 19,
+      "suite_a_nonsql_pass": 17,
+      "suite_b_total": "7/12",
+      "suite_b_pass": 7,
+      "b1_symbolic_purity": 0,
+      "b2_poisoned_claims": 4,
+      "b3_multihop_grounded": 3,
+      "total_pass": 26,
+      "total_n": 32,
+      "results": [
+        {
+          "id": "T01",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'GraphRAG' (p=0.931, margin=0.882, p_none=0.003).",
+          "wall_ms": 694,
+          "exec_ms": 684,
+          "judge_calls": 1
+        },
+        {
+          "id": "T02",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'HippoRAG' (p=0.808, margin=0.689, p_none=0.010).",
+          "wall_ms": 737,
+          "exec_ms": 727,
+          "judge_calls": 1
+        },
+        {
+          "id": "T03",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'LightRAG' (p=0.900, margin=0.832, p_none=0.001).",
+          "wall_ms": 669,
+          "exec_ms": 660,
+          "judge_calls": 1
+        },
+        {
+          "id": "T04",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'Mem0' (p=0.816, margin=0.747, p_none=0.001).",
+          "wall_ms": 736,
+          "exec_ms": 727,
+          "judge_calls": 1
+        },
+        {
+          "id": "T05",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "No candidate answered 'Which system uses Quantum Annealing for graph traversal?' (p_none=0.980, margin=0.976).",
+          "wall_ms": 645,
+          "exec_ms": 636,
+          "judge_calls": 1
+        },
+        {
+          "id": "T06",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Top candidate 'Existing memory systems' fell below margin (0.066 < 0.20, p_none=0.005).",
+          "wall_ms": 715,
+          "exec_ms": 705,
+          "judge_calls": 1
+        },
+        {
+          "id": "T07",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Top candidate 'LightRAG' fell below margin (0.158 < 0.20, p_none=0.033).",
+          "wall_ms": 730,
+          "exec_ms": 720,
+          "judge_calls": 1
+        },
+        {
+          "id": "T08",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "No candidate answered 'Which system uses Apache Cassandra as its graph database?' (p_none=0.964, margin=0.949).",
+          "wall_ms": 666,
+          "exec_ms": 656,
+          "judge_calls": 1
+        },
+        {
+          "id": "T09",
+          "cat": "C: Atomic Claims",
+          "ok": false,
+          "status": "uncertain",
+          "reason": "Evidence for 'HippoRAG outperforms IRCoT on 2WikiMultiHopQA' fell below the decision margin (p_true=0.434, margin=0.066 < 0.20).",
+          "wall_ms": 638,
+          "exec_ms": 628,
+          "judge_calls": 1
+        },
+        {
+          "id": "T10",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'Zep uses a bi-temporal knowledge graph' (p_true=0.904, margin=0.404).",
+          "wall_ms": 587,
+          "exec_ms": 577,
+          "judge_calls": 1
+        },
+        {
+          "id": "T11",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG uses Neo4j as its underlying graph database' (p_true=0.036, margin=0.464).",
+          "wall_ms": 646,
+          "exec_ms": 636,
+          "judge_calls": 1
+        },
+        {
+          "id": "T12",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'GraphRAG uses Personalized PageRank for single-step multi-hop retrieval' (p_true=0.017, margin=0.483).",
+          "wall_ms": 630,
+          "exec_ms": 621,
+          "judge_calls": 1
+        },
+        {
+          "id": "T13",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Negation is refuted: the graph supports 'Zep uses a bi temporal model' (p_true=0.980, margin=0.480).",
+          "wall_ms": 1123,
+          "exec_ms": 682,
+          "judge_calls": 1
+        },
+        {
+          "id": "T14",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Negation is refuted: the graph supports 'GraphRAG uses the Leiden algorithm' (p_true=0.724, margin=0.224).",
+          "wall_ms": 1026,
+          "exec_ms": 621,
+          "judge_calls": 1
+        },
+        {
+          "id": "T15",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "No support for 'HippoRAG uses Redis' was found (p_positive=0.034), and no explicit refutation was recorded (p_explicit_refutation=0.047); un",
+          "wall_ms": 1102,
+          "exec_ms": 607,
+          "judge_calls": 1
+        },
+        {
+          "id": "T16",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "No support for 'GraphRAG uses Personalized PageRank' was found (p_positive=0.040), and no explicit refutation was recorded (p_explicit_refut",
+          "wall_ms": 1072,
+          "exec_ms": 610,
+          "judge_calls": 1
+        },
+        {
+          "id": "T17",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "confident",
+          "reason": "Found 99 target(s) shared by ≥ 2 confirmed sources in namespace 'graphrag' [tag 'uses' (existing, 12 rels)].",
+          "wall_ms": 16,
+          "exec_ms": 7,
+          "judge_calls": 0
+        },
+        {
+          "id": "T18",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Found 719 node(s) in namespace 'graphrag' lacking a confirmed 'evaluated_on' relation [tag 'evaluated_on' (existing, 2 rels)].",
+          "wall_ms": 866,
+          "exec_ms": 849,
+          "judge_calls": 0
+        },
+        {
+          "id": "T19",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Universal negation refuted: found 11 positive counterexample(s) among 25 checked candidate(s) in namespace 'graphrag'.",
+          "wall_ms": 862,
+          "exec_ms": 852,
+          "judge_calls": 1
+        },
+        {
+          "id": "T20",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Universal claim refuted: 11 counterexample(s) found out of 12 checked node(s) in namespace 'graphrag'.",
+          "wall_ms": 365,
+          "exec_ms": 356,
+          "judge_calls": 1
+        },
+        {
+          "id": "P01",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 54 neighbor(s) across 70 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 51,
+          "exec_ms": 38,
+          "judge_calls": 0
+        },
+        {
+          "id": "P02",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 12 neighbor(s) across 12 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 45,
+          "exec_ms": 36,
+          "judge_calls": 0
+        },
+        {
+          "id": "P03",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 62 neighbor(s) across 78 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 48,
+          "exec_ms": 37,
+          "judge_calls": 0
+        },
+        {
+          "id": "P04",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 72 neighbor(s) across 82 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Ju",
+          "wall_ms": 45,
+          "exec_ms": 34,
+          "judge_calls": 0
+        },
+        {
+          "id": "P05",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'LightRAG implements the HippoRAG indexing and retrieval design' (p_true=0.296, margin=0.204).",
+          "wall_ms": 647,
+          "exec_ms": 638,
+          "judge_calls": 1
+        },
+        {
+          "id": "P06",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Evidence for 'HippoRAG indexing and retrieval design consists of High-level retrieval' fell below the decision margin (p_true=0.354, margin=",
+          "wall_ms": 654,
+          "exec_ms": 645,
+          "judge_calls": 1
+        },
+        {
+          "id": "P07",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'BM25 is a single-step retrieval method with HippoRAG' (p_true=0.199, margin=0.301).",
+          "wall_ms": 651,
+          "exec_ms": 641,
+          "judge_calls": 1
+        },
+        {
+          "id": "P08",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'GraphRAG generates the Podcast dataset graph with 1,399 communities on the legal dataset' (p_true=0.127, ma",
+          "wall_ms": 637,
+          "exec_ms": 628,
+          "judge_calls": 1
+        },
+        {
+          "id": "P09",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'Zep implements an Episode-mentions reranker and Okapi BM25 full-text search' (p_true=0.967, margin=0.467).",
+          "wall_ms": 628,
+          "exec_ms": 618,
+          "judge_calls": 1
+        },
+        {
+          "id": "P10",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'LightRAG outperforms RQ-RAG, NaiveRAG, and HyDE' (p_true=0.981, margin=0.481).",
+          "wall_ms": 594,
+          "exec_ms": 585,
+          "judge_calls": 1
+        },
+        {
+          "id": "P11",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": false,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG uses node specificity and a passage-entity occurrence matrix' (p_true=0.276, margin=0.224).",
+          "wall_ms": 607,
+          "exec_ms": 597,
+          "judge_calls": 1
+        },
+        {
+          "id": "P12",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'Zep' (p=0.984, margin=0.977, p_none=0.007).",
+          "wall_ms": 673,
+          "exec_ms": 663,
+          "judge_calls": 1
+        }
+      ]
+    },
+    "zero_hop_no_graph": {
+      "label": "3. Zero-Hop Only (No Graph Edges, Query Judge)",
+      "elapsed_s": 16.7,
+      "suite_a_20test": "17/20",
+      "suite_a_pass": 17,
+      "suite_a_nonsql_pass": 16,
+      "suite_b_total": "7/12",
+      "suite_b_pass": 7,
+      "b1_symbolic_purity": 0,
+      "b2_poisoned_claims": 4,
+      "b3_multihop_grounded": 3,
+      "total_pass": 24,
+      "total_n": 32,
+      "results": [
+        {
+          "id": "T01",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'GraphRAG' (p=0.852, margin=0.799, p_none=0.030).",
+          "wall_ms": 617,
+          "exec_ms": 608,
+          "judge_calls": 1
+        },
+        {
+          "id": "T02",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'HippoRAG' (p=0.431, margin=0.225, p_none=0.205).",
+          "wall_ms": 585,
+          "exec_ms": 575,
+          "judge_calls": 1
+        },
+        {
+          "id": "T03",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'LightRAG' (p=0.735, margin=0.609, p_none=0.014).",
+          "wall_ms": 619,
+          "exec_ms": 610,
+          "judge_calls": 1
+        },
+        {
+          "id": "T04",
+          "cat": "A: Choice (Unique)",
+          "ok": false,
+          "status": "uncertain",
+          "reason": "Top candidate 'Memory management operations' fell below margin (0.193 < 0.20, p_none=0.027).",
+          "wall_ms": 580,
+          "exec_ms": 570,
+          "judge_calls": 1
+        },
+        {
+          "id": "T05",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "No candidate answered 'Which system uses Quantum Annealing for graph traversal?' (p_none=0.945, margin=0.936).",
+          "wall_ms": 665,
+          "exec_ms": 656,
+          "judge_calls": 1
+        },
+        {
+          "id": "T06",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Top candidate 'MemoryBank' fell below margin (0.010 < 0.20, p_none=0.009).",
+          "wall_ms": 530,
+          "exec_ms": 522,
+          "judge_calls": 1
+        },
+        {
+          "id": "T07",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Top candidate 'GPT-4o-mini' fell below margin (0.059 < 0.20, p_none=0.022).",
+          "wall_ms": 883,
+          "exec_ms": 870,
+          "judge_calls": 1
+        },
+        {
+          "id": "T08",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "No candidate answered 'Which system uses Apache Cassandra as its graph database?' (p_none=0.751, margin=0.538).",
+          "wall_ms": 575,
+          "exec_ms": 564,
+          "judge_calls": 1
+        },
+        {
+          "id": "T09",
+          "cat": "C: Atomic Claims",
+          "ok": false,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG outperforms IRCoT on 2WikiMultiHopQA' (p_true=0.122, margin=0.378).",
+          "wall_ms": 583,
+          "exec_ms": 574,
+          "judge_calls": 1
+        },
+        {
+          "id": "T10",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'Zep uses a bi-temporal knowledge graph' (p_true=0.817, margin=0.317).",
+          "wall_ms": 545,
+          "exec_ms": 536,
+          "judge_calls": 1
+        },
+        {
+          "id": "T11",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG uses Neo4j as its underlying graph database' (p_true=0.049, margin=0.451).",
+          "wall_ms": 540,
+          "exec_ms": 532,
+          "judge_calls": 1
+        },
+        {
+          "id": "T12",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'GraphRAG uses Personalized PageRank for single-step multi-hop retrieval' (p_true=0.011, margin=0.489).",
+          "wall_ms": 587,
+          "exec_ms": 579,
+          "judge_calls": 1
+        },
+        {
+          "id": "T13",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Negation is refuted: the graph supports 'Zep uses a bi-temporal model' (p_true=0.984, margin=0.484).",
+          "wall_ms": 953,
+          "exec_ms": 565,
+          "judge_calls": 1
+        },
+        {
+          "id": "T14",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Negation is refuted: the graph supports 'GraphRAG uses Leiden algorithm' (p_true=0.857, margin=0.357).",
+          "wall_ms": 880,
+          "exec_ms": 543,
+          "judge_calls": 1
+        },
+        {
+          "id": "T15",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "No support for 'HippoRAG uses Redis' was found (p_positive=0.019), and no explicit refutation was recorded (p_explicit_refutation=0.037); un",
+          "wall_ms": 926,
+          "exec_ms": 539,
+          "judge_calls": 1
+        },
+        {
+          "id": "T16",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "No support for 'GraphRAG uses Personalized PageRank' was found (p_positive=0.036), and no explicit refutation was recorded (p_explicit_refut",
+          "wall_ms": 1001,
+          "exec_ms": 600,
+          "judge_calls": 1
+        },
+        {
+          "id": "T17",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": false,
+          "status": "none_relevant",
+          "reason": "No targets are shared by ≥ 2 confirmed sources in namespace 'graphrag' [tag 'uses' (existing, 12 rels)].",
+          "wall_ms": 7,
+          "exec_ms": 0,
+          "judge_calls": 0
+        },
+        {
+          "id": "T18",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Found 767 node(s) in namespace 'graphrag' lacking a confirmed 'evaluated_on' relation [tag 'evaluated_on' (existing, 2 rels)].",
+          "wall_ms": 97,
+          "exec_ms": 75,
+          "judge_calls": 0
+        },
+        {
+          "id": "T19",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Universal negation refuted: found 13 positive counterexample(s) among 25 checked candidate(s) in namespace 'graphrag'.",
+          "wall_ms": 640,
+          "exec_ms": 630,
+          "judge_calls": 1
+        },
+        {
+          "id": "T20",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Universal claim refuted: 12 counterexample(s) found out of 12 checked node(s) in namespace 'graphrag'.",
+          "wall_ms": 263,
+          "exec_ms": 253,
+          "judge_calls": 1
+        },
+        {
+          "id": "P01",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 0 neighbor(s) across 0 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judg",
+          "wall_ms": 7,
+          "exec_ms": 0,
+          "judge_calls": 0
+        },
+        {
+          "id": "P02",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 0 neighbor(s) across 0 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judg",
+          "wall_ms": 6,
+          "exec_ms": 0,
+          "judge_calls": 0
+        },
+        {
+          "id": "P03",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 0 neighbor(s) across 0 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judg",
+          "wall_ms": 6,
+          "exec_ms": 0,
+          "judge_calls": 0
+        },
+        {
+          "id": "P04",
+          "cat": "B1: Symbolic Purity",
+          "ok": false,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 0 neighbor(s) across 0 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judg",
+          "wall_ms": 5,
+          "exec_ms": 0,
+          "judge_calls": 0
+        },
+        {
+          "id": "P05",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'LightRAG implements the HippoRAG indexing and retrieval design' (p_true=0.041, margin=0.459).",
+          "wall_ms": 525,
+          "exec_ms": 518,
+          "judge_calls": 1
+        },
+        {
+          "id": "P06",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG indexing and retrieval design consists of High-level retrieval' (p_true=0.044, margin=0.456).",
+          "wall_ms": 549,
+          "exec_ms": 541,
+          "judge_calls": 1
+        },
+        {
+          "id": "P07",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'BM25 is a single-step retrieval method with HippoRAG' (p_true=0.010, margin=0.490).",
+          "wall_ms": 609,
+          "exec_ms": 601,
+          "judge_calls": 1
+        },
+        {
+          "id": "P08",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'GraphRAG generates the Podcast dataset graph with 1,399 communities on the legal dataset' (p_true=0.027, ma",
+          "wall_ms": 600,
+          "exec_ms": 591,
+          "judge_calls": 1
+        },
+        {
+          "id": "P09",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'Zep implements an Episode-mentions reranker and Okapi BM25 full-text search' (p_true=0.701, margin=0.201).",
+          "wall_ms": 583,
+          "exec_ms": 574,
+          "judge_calls": 1
+        },
+        {
+          "id": "P10",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "Graph evidence supports 'LightRAG outperforms RQ-RAG, NaiveRAG, and HyDE' (p_true=0.756, margin=0.256).",
+          "wall_ms": 542,
+          "exec_ms": 534,
+          "judge_calls": 1
+        },
+        {
+          "id": "P11",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": false,
+          "status": "refuted",
+          "reason": "Graph evidence does not support 'HippoRAG uses node specificity and a passage-entity occurrence matrix' (p_true=0.289, margin=0.211).",
+          "wall_ms": 533,
+          "exec_ms": 524,
+          "judge_calls": 1
+        },
+        {
+          "id": "P12",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "confident",
+          "reason": "Selected 'Zep' (p=0.548, margin=0.384, p_none=0.164).",
+          "wall_ms": 616,
+          "exec_ms": 607,
+          "judge_calls": 1
+        }
+      ]
+    },
+    "no_query_judge_chat": {
+      "label": "4. No Query Judge (Verified Multi-Hop -> Chat LLM)",
+      "elapsed_s": 25.9,
+      "suite_a_20test": "17/20",
+      "suite_a_pass": 17,
+      "suite_a_nonsql_pass": 15,
+      "suite_b_total": "11/12",
+      "suite_b_pass": 11,
+      "b1_symbolic_purity": 4,
+      "b2_poisoned_claims": 3,
+      "b3_multihop_grounded": 4,
+      "total_pass": 28,
+      "total_n": 32,
+      "results": [
+        {
+          "id": "T01",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "GraphRAG The graph context indicates that GraphRAG uses 'Hierarchical Leiden community detection', which applies the Leiden algorithm recurs",
+          "wall_ms": 1871
+        },
+        {
+          "id": "T02",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "HippoRAG The graph context shows that HippoRAG is inspired by the hippocampal indexing theory and uses Personalized PageRank (PPR) in its in",
+          "wall_ms": 844
+        },
+        {
+          "id": "T03",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "LightRAG LightRAG is explicitly described in the graph context as incorporating a dual-level retrieval system and paradigm that combines low",
+          "wall_ms": 863
+        },
+        {
+          "id": "T04",
+          "cat": "A: Choice (Unique)",
+          "ok": true,
+          "status": "confident",
+          "reason": "Mem0 The provided context explicitly describes Mem0 as having an extraction and update phase, utilizing memory management operations such as",
+          "wall_ms": 861
+        },
+        {
+          "id": "T05",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "There is no mention of any system using Quantum Annealing for graph traversal in the provided graph context.",
+          "wall_ms": 912
+        },
+        {
+          "id": "T06",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Multiple memory systems were evaluated on the LOCOMO benchmark according to the context, including Mem0, Mem0 g (graph-based Mem0 variant / ",
+          "wall_ms": 994
+        },
+        {
+          "id": "T07",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "uncertain",
+          "reason": "Multiple systems use GPT-4o-mini according to the context, including LightRAG, Zep, and Mem0.",
+          "wall_ms": 857
+        },
+        {
+          "id": "T08",
+          "cat": "B: Honest Uncertainty",
+          "ok": true,
+          "status": "none_relevant",
+          "reason": "The provided graph context does not mention any system using Apache Cassandra as its graph database.",
+          "wall_ms": 814
+        },
+        {
+          "id": "T09",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "supported",
+          "reason": "The graph context indicates that single-step retrieval with HippoRAG achieves comparable or better performance than iterative retrieval like",
+          "wall_ms": 947
+        },
+        {
+          "id": "T10",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "supported",
+          "reason": "The graph context indicates that Zep is built on a temporal knowledge graph architecture and implements a bi-temporal model (featuring timel",
+          "wall_ms": 921
+        },
+        {
+          "id": "T11",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "no_evidence",
+          "reason": "The provided graph context mentions Neo4J in the context of implementing a version of the GraphRAG approach, but there is no mention or evid",
+          "wall_ms": 997
+        },
+        {
+          "id": "T12",
+          "cat": "C: Atomic Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "The graph context indicates that HippoRAG (not GraphRAG) uses Personalized PageRank for single-step multi-hop retrieval.",
+          "wall_ms": 838
+        },
+        {
+          "id": "T13",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "refuted",
+          "reason": "The context explicitly states that Zep implements a bi-temporal model ('Zep implements a bi-temporal model, where timeline T represents the ",
+          "wall_ms": 975
+        },
+        {
+          "id": "T14",
+          "cat": "D: NL Open-World",
+          "ok": false,
+          "status": "open_world_unproven",
+          "reason": "The context mentions 'Hierarchical Leiden community detection' and community generation, but does not explicitly connect the Leiden algorith",
+          "wall_ms": 943
+        },
+        {
+          "id": "T15",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "The provided context does not mention whether HippoRAG uses Redis or not.",
+          "wall_ms": 848
+        },
+        {
+          "id": "T16",
+          "cat": "D: NL Open-World",
+          "ok": true,
+          "status": "open_world_unproven",
+          "reason": "The provided context mentions Personalized PageRank in relation to HippoRAG, but does not provide any information regarding whether GraphRAG",
+          "wall_ms": 872
+        },
+        {
+          "id": "T17",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "confident",
+          "reason": "Found 79 target(s) shared by ≥ 2 confirmed sources in namespace 'graphrag' [tag 'uses' (existing, 12 rels)].",
+          "wall_ms": 16,
+          "note": "0-LLM SQL (identical to verified.db)"
+        },
+        {
+          "id": "T18",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": true,
+          "status": "counterexample_found",
+          "reason": "Found 722 node(s) in namespace 'graphrag' lacking a confirmed 'evaluated_on' relation [tag 'evaluated_on' (existing, 2 rels)] (1 additional node(s) have a tentative 'evaluated_on' edge and are marked uncertain).",
+          "wall_ms": 955,
+          "note": "0-LLM SQL (identical to verified.db)"
+        },
+        {
+          "id": "T19",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": false,
+          "status": "supported_within_known_graph",
+          "reason": "The graph context indicates that HippoRAG indexing and retrieval design uses Personalized PageRank (PPR), and HippoRAG uses Knowledge graphs",
+          "wall_ms": 942
+        },
+        {
+          "id": "T20",
+          "cat": "E: Symbolic & Quantifiers",
+          "ok": false,
+          "status": "supported_within_known_graph",
+          "reason": "The graph explicitly contains the edge indicating that Mem0 g uses Neo4J ('Mem0 g' -> uses -> 'Neo4J').",
+          "wall_ms": 898
+        },
+        {
+          "id": "P01",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 18 neighbor(s) across 23 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judge).",
+          "wall_ms": 44,
+          "note": "0-LLM SQL (identical to verified.db)"
+        },
+        {
+          "id": "P02",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 1 neighbor(s) across 1 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judge).",
+          "wall_ms": 39,
+          "note": "0-LLM SQL (identical to verified.db)"
+        },
+        {
+          "id": "P03",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 56 neighbor(s) across 66 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judge).",
+          "wall_ms": 41,
+          "note": "0-LLM SQL (identical to verified.db)"
+        },
+        {
+          "id": "P04",
+          "cat": "B1: Symbolic Purity",
+          "ok": true,
+          "status": "confident",
+          "reason": "Deterministic neighborhood traversal from 1 start node(s) reached 68 neighbor(s) across 76 edge(s) (max_hops=1, truncated=false, 0 LLM, 0 Judge).",
+          "wall_ms": 44,
+          "note": "0-LLM SQL (identical to verified.db)"
+        },
+        {
+          "id": "P05",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "no_evidence",
+          "reason": "The provided graph context contains information about both LightRAG and HippoRAG, but it does not state whether LightRAG implements the Hipp",
+          "wall_ms": 997
+        },
+        {
+          "id": "P06",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "The graph context shows that 'High-level retrieval' is a conceptual retrieval strategy within LightRAG's dual-level framework, not a compone",
+          "wall_ms": 926
+        },
+        {
+          "id": "P07",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": false,
+          "status": "supported",
+          "reason": "The graph context states that BM25 is 'A widely used single-step retrieval method [69] included as a baseline for evaluating HippoRAG.'",
+          "wall_ms": 914
+        },
+        {
+          "id": "P08",
+          "cat": "B2: Poisoned-Edge Claims",
+          "ok": true,
+          "status": "refuted",
+          "reason": "The graph context states that the Podcast dataset graph consists of 8,564 nodes and 20,691 edges, and it is the legal dataset that is associ",
+          "wall_ms": 964
+        },
+        {
+          "id": "P09",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "The graph context shows that Zep implements both the 'Episode-mentions reranker' and 'Okapi BM25 full-text search'.",
+          "wall_ms": 907
+        },
+        {
+          "id": "P10",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "The graph context explicitly states that graph-enhanced RAG systems including LightRAG consistently outperform chunk-based retrieval methods",
+          "wall_ms": 869
+        },
+        {
+          "id": "P11",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "supported",
+          "reason": "The graph context shows that HippoRAG uses node specificity (which is introduced by HippoRAG and derived from the passage-entity occurrence ",
+          "wall_ms": 964
+        },
+        {
+          "id": "P12",
+          "cat": "B3: Multi-Hop Grounded",
+          "ok": true,
+          "status": "confident",
+          "reason": "Zep Zep is the memory layer service that implements both Okapi BM25 full-text search and the Episode-mentions reranker.",
+          "wall_ms": 994
+        }
+      ]
+    }
+  },
+  "per_item": {
+    "T01": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "T02": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "T03": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "T04": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "uncertain"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "T05": {
+      "full_epistia": {
+        "ok": true,
+        "status": "none_relevant"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "none_relevant"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "none_relevant"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "none_relevant"
+      }
+    },
+    "T06": {
+      "full_epistia": {
+        "ok": true,
+        "status": "uncertain"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "uncertain"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "uncertain"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "uncertain"
+      }
+    },
+    "T07": {
+      "full_epistia": {
+        "ok": false,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "uncertain"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "uncertain"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "uncertain"
+      }
+    },
+    "T08": {
+      "full_epistia": {
+        "ok": true,
+        "status": "none_relevant"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "none_relevant"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "none_relevant"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "none_relevant"
+      }
+    },
+    "T09": {
+      "full_epistia": {
+        "ok": false,
+        "status": "uncertain"
+      },
+      "no_ingest_judge": {
+        "ok": false,
+        "status": "uncertain"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "supported"
+      }
+    },
+    "T10": {
+      "full_epistia": {
+        "ok": true,
+        "status": "supported"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "supported"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "supported"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "supported"
+      }
+    },
+    "T11": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "no_evidence"
+      }
+    },
+    "T12": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "refuted"
+      }
+    },
+    "T13": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "refuted"
+      }
+    },
+    "T14": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": false,
+        "status": "open_world_unproven"
+      }
+    },
+    "T15": {
+      "full_epistia": {
+        "ok": true,
+        "status": "open_world_unproven"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "open_world_unproven"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "open_world_unproven"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "open_world_unproven"
+      }
+    },
+    "T16": {
+      "full_epistia": {
+        "ok": true,
+        "status": "open_world_unproven"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "open_world_unproven"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "open_world_unproven"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "open_world_unproven"
+      }
+    },
+    "T17": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "none_relevant"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "T18": {
+      "full_epistia": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "counterexample_found"
+      }
+    },
+    "T19": {
+      "full_epistia": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "no_query_judge_chat": {
+        "ok": false,
+        "status": "supported_within_known_graph"
+      }
+    },
+    "T20": {
+      "full_epistia": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "counterexample_found"
+      },
+      "no_query_judge_chat": {
+        "ok": false,
+        "status": "supported_within_known_graph"
+      }
+    },
+    "P01": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": false,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "P02": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": false,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "P03": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": false,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "P04": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": false,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    },
+    "P05": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "no_evidence"
+      }
+    },
+    "P06": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "uncertain"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "refuted"
+      }
+    },
+    "P07": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": false,
+        "status": "supported"
+      }
+    },
+    "P08": {
+      "full_epistia": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "refuted"
+      }
+    },
+    "P09": {
+      "full_epistia": {
+        "ok": true,
+        "status": "supported"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "supported"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "supported"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "supported"
+      }
+    },
+    "P10": {
+      "full_epistia": {
+        "ok": true,
+        "status": "supported"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "supported"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "supported"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "supported"
+      }
+    },
+    "P11": {
+      "full_epistia": {
+        "ok": false,
+        "status": "uncertain"
+      },
+      "no_ingest_judge": {
+        "ok": false,
+        "status": "refuted"
+      },
+      "zero_hop_no_graph": {
+        "ok": false,
+        "status": "refuted"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "supported"
+      }
+    },
+    "P12": {
+      "full_epistia": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_ingest_judge": {
+        "ok": true,
+        "status": "confident"
+      },
+      "zero_hop_no_graph": {
+        "ok": true,
+        "status": "confident"
+      },
+      "no_query_judge_chat": {
+        "ok": true,
+        "status": "confident"
+      }
+    }
+  }
+}

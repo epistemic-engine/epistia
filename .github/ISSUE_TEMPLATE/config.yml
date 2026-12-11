@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, Ideas & Show-and-Tell
+    url: https://github.com/epistemic-engine/epistia/discussions
+    about: Ask questions, share MCP/Studio setups, or propose ideas in GitHub Discussions.
+  - name: Security Vulnerability Report
+    url: https://github.com/epistemic-engine/epistia/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.

@@ -1,0 +1,31 @@
+[package]
+name = "epistia-ingest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "Epistia ingestion layer — Graph-Aware Incremental Markdown Ingestion (v0.5): logical reading units, 3-track existing-graph context selector, quote-anchored provenance, atomic writes, P1/P4 verification."
+
+[lib]
+name = "epistia_ingest"
+path = "src/lib.rs"
+
+[[bin]]
+name = "epistia-ingest"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+csv = "1"
+epistia = { path = "../epistia" }
+epistia-manage = { path = "../manage" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+roxmltree = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yml = "0.0.13"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+uuid = { version = "1", features = ["v7"] }

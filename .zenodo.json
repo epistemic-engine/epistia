@@ -1,0 +1,31 @@
+{
+  "title": "Epistia: Local-First Epistemic Knowledge Graph Engine with Calibrated Decision Models",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "Apache-2.0",
+  "creators": [
+    {
+      "name": "ten Bosch, Friso",
+      "orcid": "0009-0009-7092-2557"
+    }
+  ],
+  "description": "Epistia is an open-source, local-first neuro-symbolic knowledge graph engine written in Rust (with a zero-dependency Python SDK and MCP server) that separates generative LLM extraction from single-forward-pass calibrated decision-model verification. It supports single-file SQLite (FTS5 + sqlite-vec) and PostgreSQL 17 + pgvector, bi-temporal edges, damped log-odds multi-source corroboration, stackable overlay layers, two-question Open-World negation decomposition, and reproducible benchmarks (Epistia-DecisionEval-v1.0, SciFact Dev, LoCoMo-Adversarial).",
+  "keywords": [
+    "knowledge graphs",
+    "GraphRAG",
+    "calibrated decision models",
+    "open-world reasoning",
+    "selective classification",
+    "neuro-symbolic AI",
+    "agent memory",
+    "Rust",
+    "MCP"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/epistemic-engine/epistia",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

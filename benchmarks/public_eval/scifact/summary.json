@@ -1,0 +1,233 @@
+[
+  {
+    "slug": "gemini",
+    "name": "Google Gemini Decision 1",
+    "family": "decision",
+    "n": 300,
+    "errors": 0,
+    "acc_3way": 0.81,
+    "macro_f1": 0.7929,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.9515,
+        "recall": 0.7903,
+        "f1": 0.8634
+      },
+      "CONTRADICT": {
+        "precision": 0.8478,
+        "recall": 0.6094,
+        "f1": 0.7091
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.702,
+        "recall": 0.9464,
+        "f1": 0.8061
+      }
+    },
+    "nei_fp_rate": 0.0536,
+    "clear_bin_acc": 0.8564,
+    "clear_brier": 0.0991,
+    "selective_acc": 0.8696,
+    "selective_cov": 0.92,
+    "p50_ms": 253,
+    "total_output_tokens": 0
+  },
+  {
+    "slug": "microsoft",
+    "name": "Microsoft Decision 1.1",
+    "family": "decision",
+    "n": 297,
+    "errors": 3,
+    "acc_3way": 0.8013,
+    "macro_f1": 0.7894,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.9684,
+        "recall": 0.748,
+        "f1": 0.844
+      },
+      "CONTRADICT": {
+        "precision": 0.8696,
+        "recall": 0.625,
+        "f1": 0.7273
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.6795,
+        "recall": 0.9636,
+        "f1": 0.797
+      }
+    },
+    "nei_fp_rate": 0.0364,
+    "clear_bin_acc": 0.877,
+    "clear_brier": 0.0978,
+    "selective_acc": 0.8835,
+    "selective_cov": 0.8384,
+    "p50_ms": 289,
+    "total_output_tokens": 594
+  },
+  {
+    "slug": "liquid",
+    "name": "LiquidAI d1.3-ultra",
+    "family": "decision",
+    "n": 300,
+    "errors": 0,
+    "acc_3way": 0.83,
+    "macro_f1": 0.8304,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.9588,
+        "recall": 0.75,
+        "f1": 0.8416
+      },
+      "CONTRADICT": {
+        "precision": 0.8644,
+        "recall": 0.7969,
+        "f1": 0.8293
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.7292,
+        "recall": 0.9375,
+        "f1": 0.8203
+      }
+    },
+    "nei_fp_rate": 0.0625,
+    "clear_bin_acc": 0.8989,
+    "clear_brier": 0.0766,
+    "selective_acc": 0.9249,
+    "selective_cov": 0.8433,
+    "p50_ms": 261,
+    "total_output_tokens": 0
+  },
+  {
+    "slug": "perplexity",
+    "name": "Perplexity Decider v1.3",
+    "family": "decision",
+    "n": 300,
+    "errors": 0,
+    "acc_3way": 0.8433,
+    "macro_f1": 0.8382,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.9519,
+        "recall": 0.7984,
+        "f1": 0.8684
+      },
+      "CONTRADICT": {
+        "precision": 0.9038,
+        "recall": 0.7344,
+        "f1": 0.8103
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.7431,
+        "recall": 0.9554,
+        "f1": 0.8359
+      }
+    },
+    "nei_fp_rate": 0.0446,
+    "clear_bin_acc": 0.8777,
+    "clear_brier": 0.0882,
+    "selective_acc": 0.9048,
+    "selective_cov": 0.91,
+    "p50_ms": 201,
+    "total_output_tokens": 600
+  },
+  {
+    "slug": "kev",
+    "name": "Local Kev 9B (Ollama)",
+    "family": "decision_local",
+    "n": 300,
+    "errors": 0,
+    "acc_3way": 0.7967,
+    "macro_f1": 0.7817,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.8512,
+        "recall": 0.8306,
+        "f1": 0.8408
+      },
+      "CONTRADICT": {
+        "precision": 0.8333,
+        "recall": 0.625,
+        "f1": 0.7143
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.7328,
+        "recall": 0.8571,
+        "f1": 0.7901
+      }
+    },
+    "nei_fp_rate": 0.1429,
+    "clear_bin_acc": 0.8777,
+    "clear_brier": 0.0895,
+    "selective_acc": 0.8531,
+    "selective_cov": 0.8167,
+    "p50_ms": 1965,
+    "total_output_tokens": 0
+  },
+  {
+    "slug": "deepseek",
+    "name": "DeepSeek Chat (LLM-as-Judge)",
+    "family": "chat_llm_judge",
+    "n": 300,
+    "errors": 0,
+    "acc_3way": 0.84,
+    "macro_f1": 0.8384,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.9091,
+        "recall": 0.8065,
+        "f1": 0.8547
+      },
+      "CONTRADICT": {
+        "precision": 0.8644,
+        "recall": 0.7969,
+        "f1": 0.8293
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.771,
+        "recall": 0.9018,
+        "f1": 0.8313
+      }
+    },
+    "nei_fp_rate": 0.0982,
+    "clear_bin_acc": 0.9202,
+    "clear_brier": 0.0765,
+    "selective_acc": 0.8806,
+    "selective_cov": 0.67,
+    "p50_ms": 501,
+    "total_output_tokens": 13198
+  },
+  {
+    "slug": "gemini_flash",
+    "name": "Gemini 3.5 Flash-Lite (LLM-as-Judge)",
+    "family": "chat_llm_judge",
+    "n": 300,
+    "errors": 0,
+    "acc_3way": 0.7867,
+    "macro_f1": 0.7664,
+    "per_class": {
+      "SUPPORT": {
+        "precision": 0.949,
+        "recall": 0.75,
+        "f1": 0.8378
+      },
+      "CONTRADICT": {
+        "precision": 0.875,
+        "recall": 0.5469,
+        "f1": 0.6731
+      },
+      "NOT_ENOUGH_INFO": {
+        "precision": 0.6667,
+        "recall": 0.9643,
+        "f1": 0.7883
+      }
+    },
+    "nei_fp_rate": 0.0357,
+    "clear_bin_acc": 0.8936,
+    "clear_brier": 0.0877,
+    "selective_acc": 0.828,
+    "selective_cov": 0.5233,
+    "p50_ms": 450,
+    "total_output_tokens": 17534
+  }
+]

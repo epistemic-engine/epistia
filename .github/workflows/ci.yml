@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frontend:
+    name: Studio Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: view/frontend/package-lock.json
+      - run: npm --prefix view/frontend ci
+      - run: npm --prefix view/frontend run build
+
+  rust:
+    name: Rust Clippy, Test & Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy lints (all workspace targets)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy lints (standalone quickstart)
+        run: cargo clippy --manifest-path examples/quickstart/Cargo.toml --all-targets -- -D warnings
+      - name: Run workspace tests
+        run: cargo test --workspace
+      - name: Run standalone quickstart example
+        run: cargo run --manifest-path examples/quickstart/Cargo.toml
+      - name: Run Rust cookbook examples
+        run: |
+          for ex in 01_layers_and_bitemporal 02_app_state_undo_and_threads 03_structured_ingest_csv_json_xml 04_neuro_symbolic_ask_and_open_world 05_triage_and_lazy_materialization 06_embed_studio_in_axum; do
+            cargo run --example "$ex"
+          done
+      - name: Lint, type-check & test Python SDK
+        run: |
+          python3 -m pip install --quiet ruff mypy
+          ruff check --config python/pyproject.toml python/
+          mypy --disallow-untyped-defs --check-untyped-defs --warn-redundant-casts python/src
+          cargo build -p epistia-mcp
+          PYTHONPATH=python/src python3 -W default -m unittest discover -s python/tests -v
+          PYTHONPATH=python/src EPISTIA_MCP_BIN=target/debug/epistia-mcp python3 python/examples/01_quickstart.py
+          PYTHONPATH=python/src EPISTIA_MCP_BIN=target/debug/epistia-mcp python3 python/examples/02_structured_csv.py
+      - name: Build rustdoc
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --workspace --no-deps
+
+  security:
+    name: RustSec Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  postgres:
+    name: PostgreSQL 17 + pgvector Parity
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: epistia
+          POSTGRES_PASSWORD: epistia
+          POSTGRES_DB: epistia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy & check workspace with PostgreSQL feature enabled
+        run: cargo clippy --workspace --all-targets --features epistia/postgres,epistia-view/postgres,epistia-mcp/postgres -- -D warnings
+      - name: Run SQLite vs PostgreSQL 17 + pgvector parity suite
+        env:
+          EPISTIA_TEST_POSTGRES_URL: postgres://epistia:epistia@127.0.0.1:5432/epistia_test
+        run: cargo test -p epistia --features postgres --test store_parity -- --nocapture

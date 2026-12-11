@@ -1,0 +1,39 @@
+[package]
+name = "epistia-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+description = "Human-facing inspector for Epistia graphs — embeddable router + standalone binary (Epistia View V1)"
+
+[lib]
+name = "epistia_view"
+path = "src/lib.rs"
+
+[[bin]]
+name = "epistia-view"
+path = "src/main.rs"
+
+[features]
+default = []
+postgres = ["epistia/postgres"]
+
+[dependencies]
+epistia = { path = "../epistia" }
+epistia-ask = { path = "../ask" }
+epistia-manage = { path = "../manage" }
+epistia-ingest = { path = "../ingestion" }
+epistia-convert = { path = "../convert" }
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+uuid = { version = "1", features = ["v7"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+include_dir = "0.7"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+async-trait = "0.1"
