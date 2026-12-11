@@ -22,7 +22,7 @@ csv = "1"
 epistia = { path = "../epistia" }
 epistia-manage = { path = "../manage" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-roxmltree = "0.20"
+roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yml = "0.0.13"
