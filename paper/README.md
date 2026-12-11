@@ -1,7 +1,10 @@
 # Epistia Preprint: Calibrated Decision Models for Knowledge Graphs
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090814.svg)](https://doi.org/10.5281/zenodo.25090814)
+
 **Title:** *Calibrated Decision Models for Edge Verification, Retrieval, and Open-World Claim Evaluation in Knowledge Graphs*  
-**Author:** Friso ten Bosch  
+**Author:** Friso ten Bosch ([ORCID: 0009-0009-7092-2557](https://orcid.org/0009-0009-7092-2557))  
+**Published Preprint (Zenodo v1):** [https://doi.org/10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) (Concept DOI: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813))  
 **Compiled PDF:** [`main.pdf`](main.pdf) (12 pages, two-column)  
 **arXiv Upload Bundle:** [`arxiv_submission.tar.gz`](arxiv_submission.tar.gz)
 
@@ -31,4 +34,4 @@ cd paper && pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex ma
 ## Submitting to arXiv / Zenodo
 
 - **arXiv (`cs.AI`, cross-list `cs.CL`, `cs.DB`):** Upload [`arxiv_submission.tar.gz`](arxiv_submission.tar.gz) directly. Because `main.bbl` is included and all figures are native TikZ/PGFPlots vector code, arXiv compiles cleanly without external image assets or BibTeX execution issues.
-- **Zenodo (instant citable DOI):** Upload `main.pdf` (and optionally `arxiv_submission.tar.gz`) as a *Preprint* linked to the GitHub repository release.
+- **Zenodo (published):** [https://doi.org/10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) (concept DOI: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813)).

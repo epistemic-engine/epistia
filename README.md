@@ -1,5 +1,9 @@
 # Epistia
 
+[![CI](https://github.com/epistemic-engine/epistia/actions/workflows/ci.yml/badge.svg)](https://github.com/epistemic-engine/epistia/actions/workflows/ci.yml)
+[![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090814.svg)](https://doi.org/10.5281/zenodo.25090814)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+
 **Epistia** is a local-first **epistemic knowledge graph and application-state engine** written in Rust.
 
 Unlike standard vector RAG (text chunks in a vector database) or standalone graph databases (like Neo4j), Epistia stores structured facts, exact source citations, validity dates, and isolated application state in **one portable SQLite file** — with an optional drop-in **PostgreSQL 17 + `pgvector`** backend when you need a multi-user server.
@@ -247,5 +251,28 @@ cargo build --release --workspace
 # Build with optional PostgreSQL 17 + pgvector support enabled
 cargo build --release --workspace --features epistia/postgres,epistia-view/postgres,epistia-mcp/postgres
 ```
+
+---
+
+## Research Preprint & Citation
+
+Epistia's architectural separation between language generation and calibrated decision models — along with empirical evaluations across 9 models on **Epistia-DecisionEval-v1.0**, **SciFact Dev**, **LoCoMo-Adversarial**, and a 5-paper end-to-end meta-evaluation — is documented in the accompanying preprint:
+
+- **Preprint (Zenodo, v1):** [https://doi.org/10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) (concept DOI for all versions: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813))
+- **Manuscript & Reproducibility:** [`paper/main.pdf`](./paper/main.pdf) · [`paper/README.md`](./paper/README.md) · [`benchmarks/`](./benchmarks/)
+
+```bibtex
+@misc{tenbosch2026epistia,
+  author       = {ten Bosch, Friso},
+  title        = {Calibrated Decision Models for Edge Verification, Retrieval, and Open-World Claim Evaluation in Knowledge Graphs},
+  year         = {2026},
+  month        = dec,
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25090814},
+  url          = {https://doi.org/10.5281/zenodo.25090814}
+}
+```
+
+---
 
 Licensed under the [Apache License 2.0](./LICENSE). Contributions are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md).

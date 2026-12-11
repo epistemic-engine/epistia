@@ -28,4 +28,12 @@ preferred-citation:
       given-names: "Friso"
       orcid: "https://orcid.org/0009-0009-7092-2557"
   year: 2026
-  url: "https://github.com/epistemic-engine/epistia"
+  month: 12
+  doi: "10.5281/zenodo.25090814"
+  identifiers:
+    - type: doi
+      value: "10.5281/zenodo.25090813"
+      description: "Concept DOI resolving to the latest version on Zenodo"
+  publisher:
+    name: "Zenodo"
+  url: "https://doi.org/10.5281/zenodo.25090814"
