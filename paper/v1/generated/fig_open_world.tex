@@ -1,0 +1,67 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    name=naiveplot,
+    ybar=1.2pt,
+    bar width=3.8pt,
+    width=0.51\textwidth,
+    height=5.4cm,
+    ylabel={Mean $P(\text{negated claim} \mid \text{state})$},
+    ymin=0, ymax=1.10,
+    symbolic x coords={Liquid d1.3,Pplx v1.3,MS Dec-1.1,Jev 1.14,Gemini Dec-1,Kev 9B (loc),GPT-6 Luna,DeepSeek Chat,Gem 3.5 FL},
+    xtick=data,
+    x tick label style={rotate=34, anchor=east, font=\scriptsize},
+    yticklabel style={font=\scriptsize},
+    ylabel style={font=\footnotesize},
+    title={(a) Naive Single-Prompt Negation (9 Models)},
+    title style={font=\footnotesize\bfseries},
+    legend style={at={(0.5,0.98)}, anchor=north, legend columns=3, font=\tiny, draw=none, fill=white, fill opacity=0.88},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+    enlarge x limits=0.08,
+]
+\addplot[fill=teal!70!black!75, draw=teal!70!black] coordinates {(Liquid d1.3,0.943) (Pplx v1.3,0.756) (MS Dec-1.1,0.881) (Jev 1.14,0.646) (Gemini Dec-1,0.669) (Kev 9B (loc),0.733) (GPT-6 Luna,0.944) (DeepSeek Chat,0.810) (Gem 3.5 FL,0.700)};
+\addplot[fill=orange!80!black!75, draw=orange!80!black] coordinates {(Liquid d1.3,0.043) (Pplx v1.3,0.010) (MS Dec-1.1,0.167) (Jev 1.14,0.090) (Gemini Dec-1,0.131) (Kev 9B (loc),0.125) (GPT-6 Luna,0.402) (DeepSeek Chat,0.410) (Gem 3.5 FL,0.500)};
+\addplot[fill=red!65!black!75, draw=red!65!black] coordinates {(Liquid d1.3,0.010) (Pplx v1.3,0.011) (MS Dec-1.1,0.018) (Jev 1.14,0.062) (Gemini Dec-1,0.032) (Kev 9B (loc),0.026) (GPT-6 Luna,0.032) (DeepSeek Chat,0.038) (Gem 3.5 FL,0.100)};
+\legend{Explicit Ref., Unmentioned, Counterexample}
+\end{axis}
+
+\begin{axis}[
+    at={($(naiveplot.south east)+(1.35cm,0)$)},
+    width=0.43\textwidth,
+    height=5.4cm,
+    xlabel={$p_{\text{positive}}$ (Does state support $C$?)},
+    ylabel={$p_{\text{explicit\_refutation}}$ (Explicitly false?)},
+    xmin=-0.04, xmax=1.04,
+    ymin=-0.04, ymax=1.04,
+    xtick={0,0.3,0.5,0.7,1.0},
+    ytick={0,0.3,0.5,0.7,1.0},
+    tick label style={font=\scriptsize},
+    label style={font=\footnotesize},
+    title={(b) 2-Question Decomposition ($m=0.20$)},
+    title style={font=\footnotesize\bfseries},
+    legend style={at={(0.98,0.98)}, anchor=north east, font=\tiny, draw=gray!50, fill=white, fill opacity=0.92},
+]
+% Decision regions
+\fill[teal!10] (axis cs:0,0.7) rectangle (axis cs:0.3,1.0);
+\fill[orange!10] (axis cs:0,0) rectangle (axis cs:0.3,0.7);
+\fill[red!10] (axis cs:0.7,0) rectangle (axis cs:1.0,1.0);
+\fill[gray!12] (axis cs:0.3,0) rectangle (axis cs:0.7,1.0);
+\draw[dashed, gray!70] (axis cs:0.3,0) -- (axis cs:0.3,1.0);
+\draw[dashed, gray!70] (axis cs:0.7,0) -- (axis cs:0.7,1.0);
+\draw[dashed, gray!70] (axis cs:0,0.7) -- (axis cs:0.3,0.7);
+\node[font=\tiny\bfseries, text=teal!60!black, anchor=center] at (axis cs:0.18,0.86) {Supported};
+\node[font=\tiny\bfseries, text=orange!70!black, anchor=center, align=center] at (axis cs:0.15,0.42) {OpenWorld\\Unproven};
+\node[font=\tiny\bfseries, text=red!65!black, anchor=center] at (axis cs:0.85,0.48) {Refuted};
+\node[font=\tiny, text=gray!70!black, rotate=90] at (axis cs:0.50,0.55) {Uncertain};
+
+\addplot[only marks, mark=triangle*, mark size=2.3pt, color=teal!70!black] coordinates {(0.020,0.986) (0.017,0.990) (0.012,0.984) (0.012,0.977) (0.008,0.988) (0.003,0.989) (0.002,0.994) (0.002,0.988) (0.003,0.795) (0.001,0.986) (0.009,0.826) (0.006,0.948) (0.039,0.816) (0.006,0.896) (0.005,0.860)};
+\addplot[only marks, mark=square*, mark size=2.0pt, color=orange!80!black] coordinates {(0.002,0.023) (0.019,0.038) (0.021,0.010) (0.025,0.010) (0.037,0.011) (0.001,0.004) (0.001,0.004) (0.001,0.000) (0.001,0.000) (0.001,0.000) (0.016,0.090) (0.009,0.134) (0.030,0.091) (0.013,0.088) (0.034,0.066)};
+\addplot[only marks, mark=*, mark size=2.0pt, color=red!65!black] coordinates {(0.868,0.012) (0.896,0.010) (0.986,0.007) (0.985,0.008) (0.967,0.007) (0.338,0.044) (0.930,0.002) (0.997,0.001) (0.996,0.009) (0.860,0.001) (0.591,0.201) (0.754,0.248) (0.988,0.090) (0.955,0.104) (0.893,0.232)};
+\legend{Explicit Ref., Unmentioned, Counterexample}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{Why Single-Prompt Negation Fails and How 2-Question Decomposition Separates Open-World Regimes (Task 3A).} \textbf{(a)} Under a naive single negation prompt, all six strict entailment decision models (\texttt{Liquid}, \texttt{Pplx}, \texttt{MS}, \texttt{Jev}, \texttt{Gemini}, \texttt{Kev}) collapse both \emph{Unmentioned} and \emph{Counterexample} onto low probabilities ($p \in [0.00, 0.27]$, zero separability), whereas truth-steered models (\texttt{GPT-6 Luna}, \texttt{DeepSeek}, \texttt{Gem 3.5 FL}) assign $p \approx 0.40\text{--}0.50$ to unmentioned facts. \textbf{(b)} Evaluating \texttt{positive} and \texttt{explicit\_refutation} in one forward pass cleanly separates all three Open-World ground-truth classes across the 2D decision plane (all 45 pooled predictions of \texttt{Liquid d1.3}, \texttt{Pplx v1.3}, and local \texttt{Kev 9B} shown; 43/45 = 95.6\% exact 3-way accuracy; zero occluded points).}
+\label{fig:open_world}
+\end{figure*}

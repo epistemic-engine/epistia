@@ -1937,4 +1937,61 @@ async fn mcp_query_nodes_clear_props_prompts_list_and_auto_llm_summaries() {
     .await
     .unwrap();
     assert!(sum_rep["summaries_created"].as_u64().unwrap() >= 1);
+
+    // 6. epistia_resolve(alias_node & update_edge) records undoable audit events for epistia_state(undo/redo)
+    let dup = c
+        .add_node(epistia::Node::new("topic", "SQLite 3", "Local SQLite store"))
+        .await
+        .unwrap();
+    let e_test = c
+        .add_edge(epistia::Edge {
+            status: epistia::EdgeStatus::Confirmed,
+            ..epistia::Edge::proposed(&n1, &rel, &dup)
+        })
+        .await
+        .unwrap();
+    call_tool(
+        &state,
+        "epistia_resolve",
+        json!({
+            "action": "update_edge",
+            "edge_id": e_test,
+            "props": { "scope": "local" }
+        }),
+    )
+    .await
+    .unwrap();
+    call_tool(
+        &state,
+        "epistia_resolve",
+        json!({
+            "action": "alias_node",
+            "alias_id": dup,
+            "canonical_id": n3,
+            "reason": "Same datastore"
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(c.list_node_aliases(None).await.unwrap().len(), 1);
+
+    // Undo alias_node via epistia_state
+    call_tool(&state, "epistia_state", json!({ "action": "undo" }))
+        .await
+        .unwrap();
+    assert!(c.list_node_aliases(None).await.unwrap().is_empty());
+
+    // Undo update_edge via epistia_state
+    call_tool(&state, "epistia_state", json!({ "action": "undo" }))
+        .await
+        .unwrap();
+    assert!(
+        c.store()
+            .get_edge(c.namespace(), &e_test)
+            .await
+            .unwrap()
+            .unwrap()
+            .props
+            .is_none()
+    );
 }

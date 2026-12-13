@@ -1,0 +1,322 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.71in,columnsep=0.26in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=teal!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{titlesec}
+\usepackage{enumitem}
+
+\emergencystretch=1.5em
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{8.5pt plus 2pt minus 2pt}{3.5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{7pt plus 1.5pt minus 1pt}{2.5pt plus 1pt}
+\setlist[itemize]{leftmargin=1.3em, itemsep=1.5pt, topsep=2.5pt}
+
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+
+\title{\Large\bfseries Calibrated Decision Models for Edge Verification, Retrieval,\\and Open-World Claim Evaluation in Knowledge Graphs}
+
+\author{Friso ten Bosch\\{\small\href{https://orcid.org/0009-0009-7092-2557}{\texttt{ORCID: 0009-0009-7092-2557}}}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Graph-based Retrieval-Augmented Generation (GraphRAG) and agent memory systems increasingly extract entity--relation knowledge graphs from unstructured corpora using large language models (LLMs). Yet virtually all deployed systems either accept LLM-extracted edges uncritically or verify them through slow, uncalibrated generative chat prompts, while silently operating under a closed-world assumption that turns absent evidence into fabricated certainty. In this paper, we investigate a strict architectural separation between \emph{language generation} (extraction and optional narration) and \emph{epistemic judgment}, delegating edge verification, retrieval-time candidate selection, and Open-World claim evaluation to single-forward-pass, zero-generation-token \emph{calibrated decision models}. We formalize four core mechanisms implemented in \textsc{Epistia}: (i)~quote-anchored edge entailment with pattern-aware margin gates; (ii)~positive-only damped log-odds corroboration ($\alpha=0.70$) with quadratically damped tentative edges and multiplicative weak-link propagation; (iii)~retrieval-time choice with an explicit \texttt{none} option; and (iv)~a single-pass two-question neuro-symbolic decomposition (\texttt{positive} + \texttt{explicit\_refutation}) that separates \emph{Supported}, \emph{Refuted}, \emph{OpenWorldUnproven}, and \emph{Uncertain} regimes. We introduce \textsc{Epistia-DecisionEval-v1.0}, a 120-item (+25 ablation) benchmark grounded verbatim in the five canonical GraphRAG and agent-memory papers, and evaluate \textbf{nine models across seven vendor families}---six cloud decision models (\texttt{Jev 1.14}, \texttt{Gemini Decision 1}, \texttt{GPT-6 Luna}, \texttt{Microsoft Decision 1.1}, \texttt{LiquidAI d1.3-ultra}, \texttt{Perplexity Decider v1.3}), one local 9B open-weights decision model (\texttt{Kev 9B}), and two native generative Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat} and \texttt{Gemini 3.5 Flash-Lite}). Our experiments reveal four key findings: (1)~all seven decision models achieve 0.0\% false-positive entailment and zero parse failures across 1{,}015/1{,}015 calls, with top cloud decision models beating both Chat LLM-as-Judge baselines in Brier score and ECE at $1.2\text{--}2.5\times$ lower median latency ($1.54\times$ on the same native Google gateway and up to $2.45\times$ vs.\ \texttt{DeepSeek Chat}); (2)~omitting an explicit \texttt{none} option induces 20--80\% forced hallucinations on unanswerable queries across decision models (10\% on both chat judges), dropping to 0.0\% for 8/9 models when \texttt{none} is included; (3)~naive single-prompt negation collapses unmentioned and counterexample cases onto identical low probabilities across all six strict entailment decision models, whereas our two-question decomposition lifts 3-way Open-World accuracy to 100.0\% (\texttt{Liquid d1.3}) and 93.3\% (\texttt{Pplx v1.3}, local \texttt{Kev 9B}) vs.\ 60.0\% (\texttt{DeepSeek Chat}) and 40.0\% (\texttt{Gem 3.5 FL}); and (4)~decision models exhibit a sharp vendor-level trade-off between binary calibration and multi-winner ambiguity abstention (\texttt{Gemini Dec-1}: 100\% vs.\ \texttt{MS Dec-1.1}: 20\%). Finally, we validate these findings at scale on three real-world evaluations: a full-corpus meta-evaluation and 4-way component ablation over the five source papers (showing query-time judging + quote spans carry QA robustness, ingest-time P1 + judge-gated cross-document deduplication protect 0-LLM graph purity from 0/4 to 4/4 and eliminate all self-loops, lifting the densest build to 20/20 and a \$0.20 \texttt{DeepSeek} + \texttt{Gemini Dec-1} build to 19/20), \textsc{SciFact} Dev ($N=300$, 3-way Open-World verification: \texttt{Pplx v1.3} reaches 84.3\% accuracy and 83.8\% Macro-F1 at 201\,ms and 91\% selective coverage vs.\ 52--67\% for Chat LLM-as-Judge), and \textsc{LoCoMo}-Adversarial ($N=892$, all 446 Category-5 unanswerable questions omitted by \textsc{Mem0} plus 446 answerable questions), uncovering a severe \emph{probability quantization collapse} in Chat LLM-as-Judge (only 0.1--0.4\% mid-range scores, AUROC 0.892--0.933) whereas all four cloud decision models achieve AUROC 0.965--0.979, Brier 0.057--0.080, lift selective accuracy at $m=0.30$ to 94.4--95.5\%, and raise end-to-end All-5 QA $J$-score from 37.7\% (ungated RAG) to 81.4\% while skipping 57.0--62.2\% of generator-LLM calls at $p<0.30$ (61.5--71.8\% at strict $p<0.70$). Code, benchmark data, and raw predictions are available at \url{https://github.com/epistemic-engine/epistia}.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Knowledge graphs (KGs) constructed automatically from unstructured text have become the primary backbone for multi-hop reasoning and long-term agent memory, exemplified by \textsc{GraphRAG}~\cite{edge2024graphrag}, \textsc{HippoRAG}~\cite{gutierrez2024hipporag}, \textsc{LightRAG}~\cite{guo2024lightrag}, \textsc{Zep/Graphiti}~\cite{rasmussen2025zep}, and \textsc{Mem0}~\cite{chhikara2025mem0}. By replacing flat text chunks with structured entity--relation triples, graph-based retrieval captures cross-document bridges, temporal evolution, and global thematic structure.
+
+However, contemporary LLM-constructed knowledge graphs suffer from three structural epistemic failures:
+\begin{enumerate}[leftmargin=1.4em, itemsep=2pt, topsep=3pt]
+    \item \textbf{Unverified or uncalibrated edge ingestion.} Generative extractors frequently emit plausible but ungrounded triples, reversed directionalities, or cross-document entity conflations. Systems either ingest every extracted triple as ground truth or rely on generative ``LLM-as-a-Judge'' prompts~\cite{zheng2023judging} that are slow, token-expensive, prone to schema failures, and notoriously overconfident~\cite{guo2017calibration,kadavath2022mostly}.
+    \item \textbf{Forced-choice retrieval hallucination.} When a user asks a question whose answer is absent from the graph---or equally satisfied by multiple entities---standard retrieval and generation pipelines collapse onto a single confident candidate rather than abstaining. Strikingly, existing memory benchmarks often sidestep this problem altogether: for instance, \citet{chhikara2025mem0} explicitly excluded the adversarial unanswerable question category of \textsc{LoCoMo}~\cite{maharana2024locomo} from their evaluation.
+    \item \textbf{Closed-World negation collapse.} In incomplete real-world corpora, the absence of a triple $(s, r, o)$ does \emph{not} imply $\neg r(s, o)$~\cite{reiter1978closed}. Yet prompting a model directly with a negated claim (\emph{``Does X not use Y?''}) conflates missing evidence with explicit refutation.
+\end{enumerate}
+
+A new class of models has recently emerged across major AI labs: \textbf{single-forward-pass calibrated decision models} (exposed via structured decision APIs with \emph{zero generated output tokens}). Rather than autoregressively generating prose and JSON numbers, a decision model evaluates a structured state alongside typed queries---binary entailment (\texttt{noul}), categorical selection (\texttt{choice}), or ordinal rating (\texttt{score})---directly from calibrated probability heads in a single forward pass. Despite rapid adoption across vendors (TypeSafe/System One, Google, OpenAI, Microsoft, LiquidAI, Perplexity, and local open-weights 9B models), there has been no systematic study of how decision models behave inside knowledge graph verification, retrieval, and Open-World claim evaluation.
+
+\paragraph{Contributions.} We make four contributions:
+\begin{itemize}
+    \item \textbf{Decoupled Epistemic KG Architecture (Section~\ref{sec:method}):} We formalize \textsc{Epistia}'s separation of generative extraction from calibrated decision-model judgment across edge entailment (P1), retrieval choice with explicit \texttt{none} (P2), contradiction checking (P4), asymmetric damped log-odds corroboration, and single-pass two-question Open-World negation decomposition.
+    \item \textbf{Source-Grounded Decision Benchmark (Section~\ref{sec:setup}):} We release \textsc{Epistia-DecisionEval-v1.0}, 120 items (+25 ablation items) built verbatim from the five canonical GraphRAG/Memory papers, explicitly measuring calibration (ECE, Brier), forced-choice hallucination, multi-winner ambiguity abstention, Open-World negation separability, and non-exclusive contradiction traps.
+    \item \textbf{Cross-Vendor Empirical Evaluation (Section~\ref{sec:results}):} We benchmark 9 models across 7 vendor families (6 cloud decision models, 1 local 9B decision model, and 2 native Chat LLM-as-Judge baselines), uncovering an \emph{entailment-vs.-truth semantic dichotomy}, a \emph{document/section context grounding sensitivity} in bare single-sentence spans, and a stark \emph{sharpness-vs.-ambiguity trade-off} across decision-model vendors.
+    \item \textbf{Full-Corpus Meta-Evaluation \& Large-Scale Public Validation (Sections~\ref{sec:meta}--\ref{sec:public}):} Digesting the five GraphRAG/Memory papers end-to-end (3{,}231 edges) shows single-pass verification takes 2.4\,min vs.\ 57.6\,min extraction, surfaces a real internal scope tension in \textsc{Mem0} ($p=0.799$), and via a 4-way component ablation isolates the distinct roles of query-time judging, ingest-time P1 graph purity, and multi-hop links. Scaling to \textsc{SciFact} Dev ($N=300$) and \textsc{LoCoMo}-Adversarial ($N=892$, including all 446 Category-5 unanswerable questions omitted by \textsc{Mem0}) confirms 3-way Open-World generalization (84.3\% Acc / 83.8\% Macro-F1) and exposes \emph{probability quantization collapse} in Chat LLM-as-Judge (AUROC 0.892--0.933 vs.\ 0.965--0.979 across all four cloud decision models).
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{GraphRAG and Agent Memory Systems.}
+\textsc{GraphRAG}~\cite{edge2024graphrag} builds an LLM-extracted entity graph and runs Leiden community detection~\cite{traag2019leiden} with map-reduce summarization for global query-focused summarization. \textsc{HippoRAG}~\cite{gutierrez2024hipporag} combines OpenIE triples with Personalized PageRank (PPR)~\cite{haveliwala2002ppr} to replace expensive iterative retrieval such as \textsc{IRCoT}~\cite{trivedi2023ircot}. \textsc{LightRAG}~\cite{guo2024lightrag} introduces dual-level (entity and thematic) retrieval with incremental graph updates. For dynamic conversational agents, \textsc{Zep/Graphiti}~\cite{rasmussen2025zep} introduces a bi-temporal knowledge graph with LLM-driven temporal edge invalidation, while \textsc{Mem0/Mem0$^g$}~\cite{chhikara2025mem0} employs an LLM-selected \texttt{ADD/UPDATE/DELETE/NOOP} consolidation loop over Neo4j. None of these systems decouple calibrated probabilistic verification from generative language models or enforce margin-gated Open-World abstention across edge ingestion and query execution.
+
+\paragraph{LLM-as-a-Judge, Calibration, and Selective Prediction.}
+Using generative LLMs to score factual claims~\cite{zheng2023judging,min2023factscore} suffers from verbosity bias, schema fragility, and poor probability calibration~\cite{guo2017calibration,kadavath2022mostly}. Selective classification~\cite{geifman2017selective} formalizes risk--coverage trade-offs via explicit abstention thresholds. \textsc{Epistia} brings selective prediction natively into knowledge graph storage and retrieval: every decision-model probability is persisted alongside its decision margin, enabling threshold-aware tentative edges, weak-link composition, and explicit abstention statuses.
+
+\paragraph{Fact-Checking NLI Encoders and Token-Logprob Judges.}
+Lightweight NLI and fact-verification cross-encoders trained on \textsc{FEVER}~\cite{thorne2018fever} and \textsc{SciFact}~\cite{wadden2020scifact}---such as \textsc{AlignScore}~\cite{zha2023alignscore} and \textsc{MiniCheck}~\cite{tang2024minicheck}---provide fast entailment scoring over isolated $(\text{premise}, \text{hypothesis})$ pairs, while temperature-scaled first-token logprobs ($P(\text{``Yes''})$) offer an alternative to generative JSON judging. However, 3-way NLI cross-encoders operate within narrow context windows and lack native support for structured multi-candidate \texttt{choice} + \texttt{none} selection over serialized JSON subgraphs or single-pass multi-question batching over a shared evidence state (as required by our 2-question Open-World decomposition and universal checks). Similarly, first-token logprob scoring requires provider-specific logprob exposure, remains sensitive to surface-form phrasing and multi-token label splitting across arbitrary candidate keys, and inherits the chat-model truth-vs.-entailment ambiguity analyzed in Section~\ref{sec:results}. Single-forward-pass decision models unify structured multi-operator probability heads with long-context state encoding in one interface.
+
+\section{Epistemic Architecture and Formalism}
+\label{sec:method}
+
+\textsc{Epistia} enforces an architectural boundary between \emph{doxa} (generative language models proposing candidate triples, routing queries, or narrating answers) and \emph{epist\=em\=e} (calibrated single-forward-pass decision models evaluating structured evidence states, plus deterministic SQL/graph checks). Figure~\ref{fig:arch} illustrates the end-to-end pipeline.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.45cm and 0.35cm,
+    box/.style={rectangle, rounded corners=3pt, draw=black!75, align=center, font=\scriptsize, inner sep=4pt, minimum height=0.68cm},
+    doxa/.style={box, fill=orange!12, draw=orange!65!black},
+    epi/.style={box, fill=blue!10, draw=blue!65!black},
+    store/.style={box, fill=teal!10, draw=teal!65!black},
+    arr/.style={-{Stealth[length=4.5pt]}, semithick, black!75}
+]
+\node[doxa, text width=3.1cm] (ext) {\textbf{Generative Extractor (\emph{Doxa})}\\Proposes nodes, edges,\\verbatim quote spans};
+\node[epi, right=0.55cm of ext, text width=3.4cm] (p1) {\textbf{Decision Model (\emph{Epist\=em\=e})}\\P1 Entailment (\texttt{noul})\\P4 Contradictions (0 out.\ tok.)};
+
+\node[store, below=0.55cm of $(ext.south)!0.5!(p1.south)$, text width=7.1cm] (kg) {\textbf{Auditable Knowledge Graph Store}\\Nodes, probabilistic edges (\texttt{confirmed}/\texttt{tentative}/\texttt{rejected}),\\\texttt{edge\_evidence} (log-odds), quote spans, replayable \texttt{decision} log};
+
+\node[store, below=0.55cm of kg.south west, anchor=north west, text width=2.85cm] (ret) {\textbf{Hybrid Retrieval}\\BM25 + Vector RRF +\\$k$-hop / PPR + Span Trim};
+\node[epi, below=0.55cm of kg.south east, anchor=north east, text width=3.35cm] (ask) {\textbf{Decision + Open-World Gate}\\P2 \texttt{choice}+\texttt{none}, 2-Q Negation,\\Margin Gate $m$, Weak-Link};
+
+\node[box, below=0.48cm of $(ret.south)!0.5!(ask.south)$, text width=7.1cm, fill=gray!8] (out) {\textbf{Calibrated Verdict:} \texttt{supported} $|$ \texttt{refuted} $|$ \texttt{open\_world\_unproven} $|$ \texttt{uncertain} $|$ \texttt{none\_relevant} $|$ \texttt{conflicting} (+ replayable \texttt{decision\_id})};
+
+\draw[arr] (ext) -- (p1);
+\draw[arr] (p1) -- (kg.north -| p1);
+\draw[arr] (ext) -- node[left, font=\tiny, text=gray!70!black]{spans} (kg.north -| ext);
+\draw[arr] (kg.south -| ret) -- (ret);
+\draw[arr] (ret) -- node[above, yshift=1pt, font=\tiny]{state} (ask);
+\draw[arr] (ask) -- (out.north -| ask);
+\draw[arr] (ret) -- node[left, font=\tiny, text=gray!70!black]{0-LLM SQL} (out.north -| ret);
+\end{tikzpicture}
+\caption{\textbf{Decoupled Epistemic Architecture of \textsc{Epistia}.} Generative LLMs (\emph{doxa}) propose candidate structures, but never serve as epistemic ground truth. All truth, candidate-selection, and contradiction verdicts flow through a calibrated single-forward-pass decision model (\emph{epist\=em\=e}) with explicit margin gates and replayable decision logs.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Pattern-Aware Margin Gates}
+Let a decision model $J$ take a serialized evidence state $S$ (bounded by a discovered byte ceiling $B_{\max}$) and a batch of typed questions $Q$. Every answer carries a probability distribution and a \emph{pattern-aware margin} $\mu$ compared against a configurable threshold $m \in [0, 0.5]$ (default $m=0.20$):
+\begin{definition}[Margin Gate]
+For a binary entailment question (\texttt{noul}) returning $p = P(\text{true} \mid S)$, the margin is $\mu_{\text{noul}} = |p - 0.5|$. For a categorical selection question (\texttt{choice}) over options $\mathcal{O}$ with sorted probabilities $p_{(1)} \ge p_{(2)} \ge \dots \ge p_{(|\mathcal{O}|)}$, the margin is $\mu_{\text{choice}} = p_{(1)} - p_{(2)}$. An answer clears the gate ($\texttt{Accepted}$) iff $\mu \ge m$; otherwise it is flagged $\texttt{BelowMargin}$ and returned honestly without forcing a hard decision.
+\end{definition}
+
+For \texttt{noul} with $m=0.20$, an edge is confirmed iff $p \ge 0.70$, rejected iff $p \le 0.30$, and retained as a \emph{tentative} edge when $p \in (0.30, 0.70)$.
+
+\subsection{Asymmetric Damped Log-Odds Corroboration \& Weak-Link Propagation}
+In multi-document corpora, the same triple $e = (s, r, o)$ (or a synonymous relation $r' \sim r$ normalized via registered aliases and active-verb stemming) may appear across $k$ independent sources with entailment probabilities $p_1, \dots, p_k \in [0,1]$. Naive probability averaging discards multi-source reinforcement, whereas symmetric Bayesian multiplication over-inflates correlated documents and allows a single tangential passage where the triple is merely unmentioned ($p_i \approx 0.01$) to crush a confirmed fact ($p_1 = 0.95$) into rejection.
+
+\textsc{Epistia} stores one row per independent source in \texttt{edge\_evidence} and combines them via \textbf{positive-only asymmetric damped log-odds} ($\alpha = 0.70$, clamp $\epsilon = 0.01$):
+\begin{equation}
+\ell(p) = \log\frac{\tilde{p}}{1-\tilde{p}}, \quad \tilde{p} = \mathrm{clip}(p, 0.01, 0.99).
+\end{equation}
+Let $p_{\max} = \max_i p_i$ (attained at index $i^*$) and let $\mathcal{I}^+ = \{i \neq i^* : p_i > 0.50\}$ denote all additional independent sources with positive support. If $\mathcal{I}^+ = \emptyset$ or $\alpha = 0$, the edge retains $\hat{p}_e = p_{\max}$ verbatim (preserving single-source scores, preventing repeated negative mentions such as $[0.25, 0.20, 0.30]$ from inflating downward below $0.30$, and allowing a strong later source $0.85$ to rehabilitate an earlier vague mention $0.25$ directly to $0.85$). Otherwise:
+\begin{equation}
+\hat{p}_e = \min\!\left(0.995,\; \sigma\!\left(\ell(p_{\max}) + \alpha \sum_{i \in \mathcal{I}^+} \ell(p_i)\right)\right),
+\label{eq:corrob}
+\end{equation}
+where $\sigma(x) = (1+e^{-x})^{-1}$. Ignoring non-entailing mentions ($p_i \le 0.50$) during positive corroboration reflects Open-World semantics: failure of passage $B$ to mention triple $e$ does not refute entailment in passage $A$ (genuine contradictions are detected separately by P4). As shown in Figure~\ref{fig:pareto_corrob}(b), two to three independent tentative sources ($p_i = 0.62\text{--}0.65$) promote an edge past the $0.70$ confirmation gate, while repeated weak negatives stay bounded at $\max_i p_i$.
+
+During graph traversal and PPR, confirmed edges carry linear confidence weight $w(e) = \hat{p}_e$, whereas tentative edges ($\hat{p}_e \ge p_{\min}$, default $0.50$) are quadratically damped as $w(e) = \hat{p}_e^2$, ensuring confirmed paths strictly outrank tentative paths while allowing tentative neighborhoods to participate. Any derived reasoning verdict resting on a path with aggregate path confidence $p_{\text{path}}$ (defaulting to $\min_{e \in \text{path}} \hat{p}_e$) is bounded by \textbf{multiplicative weak-link composition}:
+\begin{equation}
+p_{\text{eff}} = \min\!\left(p_{\text{judge}} \cdot p_{\text{path}},\; p_{\text{judge}},\; \min_{e \in \text{path}} \hat{p}_e\right),
+\label{eq:weaklink}
+\end{equation}
+guaranteeing that downstream conclusions never exceed the epistemic certainty of their weakest supporting edge (e.g., $p_{\text{judge}}=0.88$ over a $0.60$ tentative path damps to $p_{\text{eff}}=0.528$).
+
+\subsection{Retrieval Choice with Explicit \texttt{none}}
+Given an open retrieval question $q$, \textsc{Epistia} retrieves candidate nodes via Reciprocal Rank Fusion (RRF)~\cite{cormack2009rrf} over BM25 and dense vectors (optionally boosted by Personalized PageRank~\cite{haveliwala2002ppr}), expands a bounded bidirectional neighborhood, trims source spans around matched quotes to respect $B_{\max}$, and constructs a \texttt{choice} question over $\mathcal{O} = \{c_1, \dots, c_K\} \cup \{\texttt{none}\}$.
+\begin{itemize}
+    \item If $c^* \neq \texttt{none}$ and $\mu_{\text{choice}} \ge m$: verdict is \texttt{confident} ($c^*$).
+    \item If $c^* = \texttt{none}$ and $\mu_{\text{choice}} \ge m$: verdict is \texttt{none\_relevant}.
+    \item If $\mu_{\text{choice}} < m$: verdict is \texttt{uncertain} (surfacing top-$k$ candidates with $p_i$ and $p_{\text{none}}$).
+\end{itemize}
+Reserving one funnel slot for \texttt{none} is essential: without it, the softmax over $\{c_1, \dots, c_K\}$ must sum to $1$, inviting high-confidence hallucinations on unanswerable queries.
+
+\subsection{Neuro-Symbolic Open-World Negation Decomposition}
+\label{sec:openworld_formal}
+\textsc{Epistia} restricts direct decision-model prompts to \emph{atomic positive claims} and decomposes negated queries ($\neg C$) into \textbf{two atomic questions evaluated in a single forward pass}:
+\begin{enumerate}[leftmargin=1.4em, itemsep=1pt, topsep=2pt]
+    \item $q_{\text{pos}}$: \emph{``Does the state support the positive claim $C$?''} $\rightarrow p_{\text{pos}}$
+    \item $q_{\text{ref}}$: \emph{``Is there an explicit statement that $C$ is false or not the case (rather than merely omitting it)?''} $\rightarrow p_{\text{ref}}$
+\end{enumerate}
+
+\begin{definition}[Four-Valued Open-World Negation Verdict]
+Given margin threshold $m$:
+{\small
+\[
+\mathcal{V}(\neg C) = \begin{cases}
+\texttt{refuted} & p_{\text{pos}} \ge 0.5 + m, \\
+\texttt{uncertain} & |p_{\text{pos}} - 0.5| < m, \\
+\texttt{supported} & p_{\text{pos}} \le 0.5 - m \;\land \\
+                   & \quad p_{\text{ref}} \ge 0.5 + m, \\
+\texttt{open\_world\_unproven} & \text{otherwise.}
+\end{cases}
+\]
+}
+\end{definition}
+Because both questions share the exact same state $S$, they are batched into a single zero-output-token API call, adding zero extra round-trip latency while strictly separating missing evidence from explicit refutation. Similarly, universal claims ($\forall x \in \mathcal{S}: P(x)$) are decomposed into C1-batched atomic \texttt{noul} checks over known subjects, returning \texttt{counterexample\_found} if any subject fails or \texttt{supported\_within\_known\_graph} (preserving the open-world caveat) otherwise.
+
+\paragraph{Implementation Note.}
+All formalisms above are implemented in \textsc{Epistia}, an open-source Rust knowledge-graph engine (with a zero-dependency Python SDK) supporting single-file SQLite (FTS5 + \texttt{sqlite-vec}) and PostgreSQL~17 + \texttt{pgvector} behind a shared async store contract, with replayable decision logs, overlay layers, 2-level Louvain community summaries~\cite{blondel2008louvain} verified sentence-by-sentence via P1 entailment, judge-gated cross-document entity deduplication (zero language-specific string heuristics), deterministic self-loop blocking, document/section-heading grounding in P1, query-ranked, table-preserving, overlap-deduplicated \texttt{edge\_evidence} claim spans with bounded 2-hop reachability, shared-target 1-hop P2 candidate promotion with round-robin edge balancing, deterministic relative-date anchoring against \texttt{reference\_date}, decision-gated grounded answer synthesis (0 generator-LLM calls on abstention), and an optional 3-tier lazy materialization pipeline. Full source code is available at \url{https://github.com/epistemic-engine/epistia}.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Corpus and Benchmark.}
+To avoid synthetic toy prompts, we ground \textsc{Epistia-DecisionEval-v1.0} directly in the five canonical GraphRAG and AI-memory papers: \textsc{GraphRAG}~\cite{edge2024graphrag}, \textsc{HippoRAG}~\cite{gutierrez2024hipporag}, \textsc{LightRAG}~\cite{guo2024lightrag}, \textsc{Zep/Graphiti}~\cite{rasmussen2025zep}, and \textsc{Mem0}~\cite{chhikara2025mem0} (212\,KB of Markdown converted from the arXiv PDFs). The benchmark contains \textbf{120 primary items plus 25 ablation items (145 calls per model)} across three tasks:
+\begin{itemize}
+    \item \textbf{Task 1 --- Grounded Edge Entailment (P1, $N=60$):} 20 \emph{entailed} triples paired with verbatim paper excerpts, 20 \emph{contradicted} adversarial cross-paper swaps / reversed directionalities, and 20 \emph{unverifiable} triples sharing the same subject entity/paper whose excerpt neither supports nor refutes the triple.
+    \item \textbf{Task 2 --- Retrieval Choice (P2, $N=30$ + 10 ablation):} A shared five-system subgraph state with 6 options (5 systems + \texttt{none}): 10 \emph{unique-winner} queries, 10 \emph{absent/unanswerable} queries (\texttt{none}), and 10 \emph{ambiguous multi-winner} queries where $\ge 2$ systems match equally (e.g., evaluated on \textsc{LoCoMo}, uses \texttt{GPT-4o-mini}, uses \textsc{Neo4j}). As an ablation, the 10 absent queries are re-evaluated \emph{without} the \texttt{none} option.
+    \item \textbf{Task 3A --- Open-World Negation ($N=15$ + 15 ablation):} 5 \emph{explicitly refuted} claims (\texttt{supported} negation), 5 \emph{unmentioned} claims (\texttt{open\_world\_unproven}), and 5 \emph{positively supported} counterexamples (\texttt{refuted} negation). Each item is evaluated twice: with Epistia's 2-question decomposition and with a naive single-prompt negation ablation.
+    \item \textbf{Task 3B --- Contradiction Detection (P4, $N=15$):} 5 \emph{genuine contradictions} (including the real internal multi-hop tension in \textsc{Mem0}), 5 \emph{non-exclusive compatible relations} (e.g., outperforming two distinct baselines), and 5 \emph{distinct-scope/temporal compatible pairs}.
+\end{itemize}
+
+\paragraph{Evaluated Models.}
+We evaluate \textbf{9 models across 7 vendor families} at uniform margin $m=0.20$:
+\begin{enumerate}[leftmargin=1.4em, itemsep=1pt, topsep=2pt]
+    \item \textbf{Six cloud single-forward-pass decision models:} \texttt{typesafe/\allowbreak jev-1.14}, \texttt{google/\allowbreak gemini-\allowbreak decision-1} (native Google Decisions API), \texttt{openai/\allowbreak gpt-6-\allowbreak luna-\allowbreak decisions}, \texttt{microsoft/\allowbreak microsoft-\allowbreak decision-1.1}, \texttt{liquid/\allowbreak d1.3-ultra}, and \texttt{perplexity/\allowbreak pplx-\allowbreak decider-v1.3:free} (via OpenRouter Decisions API).
+    \item \textbf{One local open-weights decision model:} \texttt{kev:9b-nvfp4} running locally on Ollama (16\,GB unified-memory host).
+    \item \textbf{Two native generative Chat LLM-as-Judge baselines:} \texttt{deepseek-chat} (\texttt{api.deepseek.com}, \texttt{temperature=0.0}, \texttt{response\_\allowbreak format=\allowbreak json\_object}) and \texttt{gemini-3.5-\allowbreak flash-lite} (native Google \texttt{generateContent} API, \texttt{temperature=0.0}, JSON mode), prompted to return calibrated JSON probabilities in the identical schema (with the no-\texttt{none} ablation prompt explicitly excluding \texttt{none}).
+\end{enumerate}
+
+\paragraph{Metrics and Full-Corpus Meta-Evaluation Protocol.}
+On \textsc{Epistia-DecisionEval-v1.0}, we measure clear-edge binary accuracy ($p \ge 0.50$, $N=40$), 10-bin Expected Calibration Error (ECE)~\cite{guo2017calibration}, Brier score~\cite{brier1950verification}, selective accuracy vs.\ coverage at $m=0.30$~\cite{geifman2017selective}, false-positive entailment rate (FP-Ent.\ on all 40 non-entailed edges at $p \ge 0.5+m$), unique/absent/ambiguous retrieval rates, forced-hallucination rate without \texttt{none}, 3-way Open-World accuracy, P4 contradiction F1 and non-exclusive false-positive rate, client wall-clock p50/p95 latency across each vendor's gateway, reported billable output tokens, and JSON parse failures. For the full-corpus meta-evaluation (Section~\ref{sec:meta}), we ingest all five papers end-to-end into \textsc{Epistia} and track graph size, canonical relation count, confirmed edge share, giant connected component ratio (\textbf{Giant Comp.}), cross-paper bridge entities cited by $\ge 2$ distinct papers (\textbf{Bridges ($\ge 2$)}), and pass rate on a 20-query end-to-end Open-World test suite (\textbf{20-Test Bench}) covering unique choice, absent-technology abstention, multi-winner overlap (\textsc{LoCoMo}, \texttt{GPT-4o-mini}), adversarial cross-paper swaps, multilingual Open-World negations, and deterministic SQL relation checks.
+
+\section{Empirical Results}
+\label{sec:results}
+
+\input{generated/tab_task1}
+
+\subsection{Edge Verification, Calibration, Risk--Coverage, and Context Grounding (Task 1)}
+\label{sec:anaphora}
+
+Table~\ref{tab:task1} and Figure~\ref{fig:pareto_corrob}(a) summarize Task~1 performance and efficiency across all 9 models. Five findings stand out:
+
+\begin{itemize}
+    \item \textbf{Zero false-positive entailment and zero parse errors:} Every evaluated decision model achieved \textbf{0.0\% FP-Entail} across all 40 non-entailed edges (20 contradicted + 20 unverifiable) and completed all 1{,}015/1{,}015 benchmark calls with \textbf{zero schema/parse errors}. By contrast, \texttt{DeepSeek Chat} generated 5{,}812 output tokens and emitted malformed JSON on item \texttt{E43} despite strict \texttt{json\_object} mode, while \texttt{Gem 3.5 FL} generated 6{,}170 output tokens.
+    \item \textbf{Pareto dominance in calibration and latency:} \texttt{LiquidAI d1.3-ultra} (100.0\% Bin.\ Acc, Brier $0.009$), \texttt{Perplexity Decider v1.3} (97.5\%, Brier $0.017$, 208\,ms p50), and \texttt{Microsoft Decision 1.1} (97.5\%, ECE $0.058$, Brier $0.019$) all achieve lower Brier scores and lower ECE than \emph{both} Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat}: ECE $0.095$, Brier $0.028$, 509\,ms; \texttt{Gem 3.5 FL}: ECE $0.088$, Brier $0.044$, 418\,ms). Controlling for gateway on Google's native API, \texttt{Gemini Dec-1} runs $1.54\times$ faster than \texttt{Gem 3.5 FL} (271\,ms vs.\ 418\,ms) with zero generated tokens.
+    \item \textbf{Risk--coverage via margin gating:} Evaluating \citet{geifman2017selective}'s selective prediction curve over $m \in [0, 0.40]$ shows that raising $m$ from $0.0$ to $0.30$ lifts \emph{every} cloud decision model---including stricter models (\texttt{Jev 1.14}: 80.0\% $\rightarrow$ \textbf{100.0\%} at 77.5\% coverage; \texttt{Gemini Dec-1}: 90.0\% $\rightarrow$ \textbf{100.0\%} at 77.5\%; \texttt{GPT-6 Luna}: 92.5\% $\rightarrow$ \textbf{100.0\%} at 80.0\%; \texttt{MS Dec-1.1}: 97.5\% $\rightarrow$ \textbf{100.0\%} at 90.0\%; \texttt{Liquid d1.3}: \textbf{100.0\%} at 92.5\%)---to error-free selective accuracy on clear edges, confirming that low-margin probabilities reliably isolate ambiguous spans.
+    \item \textbf{Discovery --- Omitted document/section context refusal:} Inspecting every false negative across all seven decision models (\texttt{E01}, \texttt{E08}, \texttt{E09}, \texttt{E12}, \texttt{E17--E20}) reveals that \emph{100\% of their misses occurred on bare single-sentence excerpts omitting document or section context}---either anaphoric/passive subject omission (e.g., \texttt{E01} passive ``Community detection is used'', \texttt{E08} ``The KG is schemaless'', \texttt{E12} ``In our experiments, we utilize the nano vector database'', \texttt{E18} ``the system utilizes Neo4j'') or omitted experimental scope from the section header (\texttt{E20} names \textsc{Mem0} verbatim but omits ``on single-hop evaluation''). Rather than leaking pretraining priors, strict decision models refused to hallucinate unstated context, directly motivating \textsc{Epistia}'s quote-window + section-header packing during P1 entailment.
+    \item \textbf{Entailment vs.\ truth semantics on unverifiable edges:} On the 20 unverifiable edges, all six strict decision models (\texttt{Jev}, \texttt{Gemini Dec-1}, \texttt{MS}, \texttt{Liquid}, \texttt{Pplx}, \texttt{Kev}) returned low probabilities (median $p_{\text{true}} \in [0.01, 0.19]$)---strictly answering \emph{entailment} ($S \models C$ is false when $C$ is unmentioned). Conversely, both Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat}: 79.0\% abstaining near $0.50$; \texttt{Gem 3.5 FL}: 100.0\% near $0.50$) and partially \texttt{GPT-6 Luna} (30.0\% near $0.50$) adopted epistemic truth-value semantics ($P(C\mid S) \approx 0.50$).
+\end{itemize}
+
+\input{generated/fig_pareto_corrob}
+
+\subsection{Retrieval Choice, Explicit \texttt{none} Ablation, and Multi-Winner Calibration (Task 2)}
+
+\input{generated/tab_task2}
+\input{generated/fig_choice_ablation}
+
+Table~\ref{tab:task2} and Figure~\ref{fig:choice_ablation} demonstrate two critical properties of retrieval-time candidate selection:
+\begin{enumerate}[leftmargin=1.4em, itemsep=2pt, topsep=2pt]
+    \item \textbf{Explicit \texttt{none} eliminates forced-choice hallucinations:} Every model achieved 100.0\% accuracy on the 10 unique-winner queries. However, when the \texttt{none} option was removed on the 10 unanswerable queries, decision models hallucinated a confident winner ($\mu \ge 0.20$) on \textbf{20\% to 80\% of queries} (\texttt{Gemini Dec-1}: 80\%, \texttt{Pplx v1.3}: 80\%, \texttt{Jev 1.14}: 70\%, \texttt{Liquid d1.3}: 60\%, \texttt{GPT-6 Luna}: 40\%, \texttt{MS Dec-1.1}: 30\%, local \texttt{Kev 9B}: 20\%), and both Chat LLM-as-Judge baselines hallucinated on 10\% (e.g., \texttt{C17}). Including \texttt{none} collapsed forced hallucinations to \textbf{0.0\%} for 8 of 9 models (\texttt{Liquid d1.3}: 20\%, still a $3\times$ reduction).
+    \item \textbf{Sharpness vs.\ multi-winner calibration trade-off:} On the 10 ambiguous multi-winner queries (e.g., \emph{``Which memory system was evaluated on LOCOMO?''} where both \textsc{Zep} and \textsc{Mem0} qualify), vendors diverge dramatically. \textbf{\texttt{Google Gemini Decision 1} achieved 100.0\% (10/10)} honest abstention by evenly splitting probability mass across valid candidates, followed by \texttt{Gem 3.5 FL} (80.0\%), \textbf{\texttt{Jev 1.14} (70.0\%)}, and \texttt{DeepSeek Chat} (60.0\%). In contrast, decision models with the sharpest binary Task~1 scores---\texttt{MS Dec-1.1} (20.0\%) and \texttt{GPT-6 Luna} (30.0\%)---collapsed sharply onto one arbitrary winner. Thus, binary calibration (ECE/Brier) alone is insufficient to select a KG judge: multi-winner entropy matters equally for open-ended retrieval.
+\end{enumerate}
+
+\subsection{Open-World Negation Decomposition and the Semantic Dichotomy (Task 3A)}
+
+\input{generated/tab_task3}
+\input{generated/fig_open_world}
+
+Figure~\ref{fig:open_world} provides direct empirical proof for Section~\ref{sec:openworld_formal}. Under a \textbf{naive single-prompt negation} (\emph{``Does the text support: HippoRAG does not use Redis?''}), all six strict entailment decision models (\texttt{Liquid}, \texttt{Pplx}, \texttt{MS}, \texttt{Jev}, \texttt{Gemini Dec-1}, \texttt{Kev}) assign low probabilities ($p \in [0.00, 0.27]$) to \emph{both} unmentioned claims and positively refuted counterexamples (Figure~\ref{fig:open_world}(a)). A single binary entailment call therefore suffers \textbf{total structural collapse} between \texttt{open\_world\_unproven} and \texttt{refuted}.
+
+Evaluating \texttt{positive} and \texttt{explicit\_refutation} in a single batched forward pass resolves this collapse (Figure~\ref{fig:open_world}(b)): \textbf{\texttt{Liquid d1.3} reaches 100.0\%} 3-way Open-World accuracy, while \textbf{\texttt{Pplx v1.3} and local \texttt{Kev 9B} both reach 93.3\%}, followed by \texttt{GPT-6 Luna} (86.7\%)---outperforming \emph{both} Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat}: 60.0\%, \texttt{Gem 3.5 FL}: 40.0\%) by $+33\text{--}60$ percentage points. Crucially, both chat judges fail for the exact same architectural reason noted in Section~\ref{sec:anaphora}: they assign $p_{\text{pos}} = 0.50$ to unmentioned facts (\texttt{N06--N10}), landing in the central \texttt{uncertain} band rather than \texttt{open\_world\_unproven}. Meanwhile, the lower Task~3A scores of \texttt{MS Dec-1.1} (66.7\%) and \texttt{Jev 1.14} / \texttt{Gemini Dec-1} (73.3\%) stem directly from the same bare-excerpt context strictness seen in Task~1: Task~3A passes only \texttt{source\_excerpt} without \texttt{source\_paper} metadata, causing refusals on anaphoric quotes (\texttt{N01}, \texttt{N03}, \texttt{N05}, \texttt{N12}, \texttt{N15}) and on \texttt{N11} (where 6 of 7 decision models refused to equate \emph{``bi-temporal model''} with \emph{``bi-temporal knowledge graph''}).
+
+\subsection{Contradiction Detection and Full-Corpus 5-Paper Meta-Evaluation (Task 3B)}
+\label{sec:meta}
+
+On Task~3B (Table~\ref{tab:task3}), \textbf{8 of 9 models achieved 0.0\% false positives} on both non-exclusive relations (\texttt{X06--X10}) and distinct-scope pairs (\texttt{X11--X15}), with only local \texttt{Kev 9B} flagging one complementary pair (\texttt{X09}, low-level vs.\ high-level retrieval, $p=0.89$). On \texttt{X01}---which captures an internal scope tension inside \textsc{Mem0} between Section~4.1 (\textsc{Mem0$^g$} adds no multi-hop gain over dense base-\textsc{Mem0}) and Section~5's broad conclusion (\emph{``our methods deliver \dots 7\% relative improvements \dots in multi-hop reasoning''} against external baselines)---the model spread mirrors that nuance: \texttt{Gem 3.5 FL} ($p=0.95$), \texttt{DeepSeek Chat} ($p=0.85$), and \texttt{Liquid d1.3} ($p=0.702$, barely clearing $0.70$) flagged it as contradictory (100\% F1), while \texttt{Gemini Dec-1} ($p=0.69$), \texttt{MS Dec-1.1} ($p=0.54$), \texttt{Kev 9B} ($p=0.53$), and \texttt{Jev 1.14} ($p=0.42$) surfaced it as borderline \texttt{BelowMargin}, and \texttt{Pplx v1.3} ($p=0.11$) and \texttt{GPT-6 Luna} ($p=0.02$) treated the two scopes as compatible.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{\textbf{Full-Corpus Meta-Evaluation Across Six End-to-End Builds on the 5 Canonical GraphRAG/Memory Papers (212\,KB).} Earlier builds (\texttt{jev} through \texttt{hydrogen}) precede our v8 hygiene upgrades; \texttt{v8-gem} and \texttt{v8-jev} add judge-gated cross-document deduplication, deterministic self-loop blocking (0/0 self-loops vs.\ 86 raw / 7 confirmed in \texttt{hydrogen}), P1 document/section heading context, compact table-preserving claim spans, and shared-target P2 candidate/edge balancing. With epistemic hygiene enabled, a \$0.20 \texttt{DeepSeek} + \texttt{gemini-decision-1} build reaches \textbf{19/20} (4/4 honest uncertainty, zero non-exclusive contradiction FPs)---within one point of the \textbf{20/20} score of the $90\times$ more expensive \texttt{gemini-4-hydrogen} build.}
+\label{tab:meta5}
+\begin{tabular}{llrrrrrrr}
+\toprule
+\textbf{Graph Build} & \textbf{Extraction + Judge Stack} & \textbf{Nodes} & \textbf{Rels} & \textbf{Edges (Conf.)} & \textbf{Rej.} & \textbf{Giant} & \textbf{Bridges} & \textbf{20-Test Bench} \\
+\midrule
+\texttt{graphrag5-jev} & Local Qwen3 + Jev 1.14 & 513 & 402 & 567 (97.4\%) & 4 & --- & --- & 18/20 (10.3\,s) \\
+\texttt{graphrag5-v4-8k} & DeepSeek-chat + Jev 1.14 & 704 & 548 & 1{,}183 (75.0\%) & 79 & --- & --- & 17/20 (11.1\,s) \\
+\texttt{graphrag5-v7-corrob} & DeepSeek (sem.\ chunk) + Jev & 705 & 108 & 1{,}521 (75.5\%) & 83 & 60.0\% & 35 & --- \\
+\texttt{graphrag5-hydrogen} & \texttt{gemini-4-hydr.} + \texttt{gem-dec-1} & \textbf{1{,}155} & 87 & \textbf{3{,}231} (84.0\%) & 362 & \textbf{91.9\%} & \textbf{76} & 18/20 $\rightarrow$ \textbf{20/20} \\
+\texttt{graphrag5-v8-jev} & DeepSeek + Jev 1.14 (v8 hyg.) & 626 & \textbf{50} & 956 (53.1\%) & 153 & 77.9\% & 17 & 17/20 (17.2\,s) \\
+\texttt{graphrag5-v8-gem} & DeepSeek + \texttt{gem-dec-1} (v8 hyg.) & 633 & 62 & 1{,}039 (77.0\%) & 90 & 89.5\% & 20 & \textbf{19/20} (18.3\,s) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:meta5} reports our full-corpus meta-evaluation digesting all five papers end-to-end into \textsc{Epistia} across six extraction/judge stacks. Four systems-level observations emerge:
+\begin{enumerate}[leftmargin=1.4em, itemsep=1.5pt, topsep=2pt]
+    \item \textbf{Verification cost asymmetry:} In the densest two-pass build (\texttt{graphrag5-hydrogen}), generative extraction consumed 57.6\,min, whereas verifying all 3{,}231 proposed edges and 1{,}698 candidate contradiction pairs with \texttt{gemini-decision-1} took only \textbf{2.4\,min} (4\% of wall-clock time), rejecting 362 ungrounded edges (11.2\%) and retaining 155 tentative edges (4.8\%).
+    \item \textbf{Four-way component ablation (32 queries on \texttt{hydrogen}):} To isolate what each architectural layer actually contributes, we evaluated \texttt{graphrag5-hydrogen} across the 20-Test Bench plus 12 targeted structural-purity, poisoned-edge, and multi-hop probes (\texttt{P01--P12}).
+    \textbf{Full Epistia} achieved \textbf{29/32} (18/20 on Suite~A), rising to \textbf{30/32} (19/20) after adding query-ranked \texttt{edge\_evidence} quotes and 2-hop claim reachability (\texttt{T09}: $p=0.609 \rightarrow 0.749$), and reaching \textbf{20/20 on Suite~A} (\texttt{31/32} overall, 18.1\,s) once shared-target 1-hop P2 candidate promotion with round-robin edge balancing (fixing dense-hub starvation on \texttt{T07}, margin $0.330 \rightarrow 0.056$) and compact Markdown table preservation + overlap deduplication in claim spans (\texttt{T09}: $p \rightarrow 0.798$) were enabled.
+    \textbf{No P1 Ingest Judge} (promoting all 362 rejected and 155 tentative edges to \texttt{confirmed}) still scored 19/20 on QA because query-time decision judging and verbatim quote spans absorb incidental edge noise, \emph{but collapsed from 4/4 to 0/4 on 0-LLM deterministic graph traversal} (\texttt{26/32} total) due to 86 raw self-loops and 62.9--91.7\% cross-paper hub bleed (\texttt{44/70} edges on \emph{HippoRAG indexing design}, \texttt{11/12} on \emph{Appendix~A}).
+    \textbf{Zero-Hop} (0 edges) dropped to \textbf{24/32} (0/4 traversal), failing \texttt{T04} and \texttt{T17} and collapsing \texttt{T09} to $p=0.122$.
+    \textbf{No Query-Time Judge} (direct \texttt{Gem 3.5 FL} over identical verified multi-hop context) scored \textbf{28/32} (17/20 on Suite~A), failing Dutch Open-World negation (\texttt{T14}), both quantifiers (\texttt{T19}, \texttt{T20}), and approving false taxonomy edge \texttt{P07}.
+    Thus, query-time decision judging carries QA and Open-World honesty, ingest-time P1 plus cross-doc dedup protect graph and SQL integrity, and multi-hop edges link attributes and relational queries.
+    \item \textbf{Epistemic hygiene beats $90\times$ pricier extraction (\texttt{v8-gem} vs.\ \texttt{v8-jev}):} Re-ingesting all five papers with cheap \texttt{deepseek-chat} (\$0.20) under v8 hygiene eliminates all self-loops (\textbf{0/0} vs.\ 86/7) and lowers \texttt{gemini-decision-1}'s edge rejection rate from 11.2\% (362/3{,}231 in \texttt{hydrogen}) to \textbf{8.7\%} (90/1{,}039), reaching \textbf{19/20} (4/4 honest uncertainty on \texttt{T05--T08}, including both \textsc{LoCoMo} and \texttt{GPT-4o-mini}) while cleanly surfacing a genuine cross-paper contradiction (\texttt{Zep outperforms Mem0$^g$} vs.\ \texttt{Mem0$^g$ outperforms Zep}, $p=0.712$, zero non-exclusive FPs). On the identical extractor, \texttt{Jev 1.14} cleanly separated \emph{Appendix~A} into two document-local nodes while preserving \emph{Neo4j}/\textsc{LoCoMo} bridges, reaching 17/20 after compact table/span preservation (30.9\% tentative edges, Giant Comp.\ 77.9\% vs.\ 89.5\%).
+    \item \textbf{Real-world scope tension discovery:} In \texttt{graphrag5-hydrogen}, \texttt{gemini-decision-1} additionally surfaced ($p=0.799$) the internal scope tension inside \textsc{Mem0}~\cite{chhikara2025mem0} between Section~4.1 (no multi-hop gain from \textsc{Mem0$^g$} over dense \textsc{Mem0}) and Section~5's broad conclusion (\emph{``our methods deliver 5\%, 11\%, and 7\% relative improvements in single-hop, temporal, and multi-hop reasoning''}).
+\end{enumerate}
+
+\subsection{Large-Scale Public Validation: \textsc{SciFact} (\texorpdfstring{$N=300$}{N=300}) and \textsc{LoCoMo}-Adversarial (\texorpdfstring{$N=892$}{N=892})}
+\label{sec:public}
+
+\input{generated/tab_public_eval}
+
+To test whether our findings generalize beyond our 120-item micro-benchmark to established public corpora, we evaluate two large-scale datasets (Table~\ref{tab:public}):
+
+\paragraph{\textsc{SciFact} Dev ($N=300$, 3-Way Open-World Verification).}
+We evaluate Epistia's zero-shot 2-question single-pass decomposition (\texttt{positive} + \texttt{explicit\_refutation}, $m=0.20$) on all 300 claims of \textsc{SciFact} Dev~\cite{wadden2020scifact} (124 \texttt{SUPPORT}, 64 \texttt{CONTRADICT}, 112 \texttt{NOT\_ENOUGH\_INFO}) paired with their cited PubMed abstracts. For \textsc{SciFact}'s 3-way label set, both \texttt{open\_world\_unproven} and \texttt{uncertain} verdicts map to \texttt{NOT\_ENOUGH\_INFO}, explaining why \texttt{DeepSeek Chat}'s $p_{\text{pos}}\approx 0.50$ predictions yield 84.0\% 3-way accuracy despite dropping to 67\% selective coverage once $m=0.20$ gating is enforced. \texttt{Pplx v1.3} achieves the highest 3-way accuracy (\textbf{84.3\%}) and Macro-F1 (\textbf{83.8\%}) at 201\,ms p50 and only 4.5\% NEI false positives (vs.\ 9.8\% for \texttt{DeepSeek Chat} at 501\,ms and 13{,}198 output tokens), while \texttt{Liquid d1.3} achieves the highest selective accuracy (\textbf{92.5\%} at 84\% coverage). Crucially, the semantic dichotomy observed in Section~5.3 replicates directly at scale: both Chat LLM-as-Judge baselines collapse on \texttt{NOT\_ENOUGH\_INFO} claims toward $p \approx 0.50$, restricting selective coverage to just \textbf{52\%} (\texttt{Gem 3.5 FL}) and \textbf{67\%} (\texttt{DeepSeek Chat}) vs.\ \textbf{84--92\%} for cloud decision models. Even local 9B open-weights \texttt{Kev 9B} (79.7\% accuracy, 82\% coverage) outperforms \texttt{Gem 3.5 FL} (78.7\%, 52\% coverage).
+
+\paragraph{\textsc{LoCoMo}-Adversarial ($N=892$) \& Probability Quantization Collapse.}
+We index all 10 conversations (5{,}882 turns) of \textsc{LoCoMo}~\cite{maharana2024locomo} using Epistia-style BM25 + local \texttt{qwen3-embedding:4b} RRF hybrid retrieval ($\text{top\_k}=8$ with $\pm 1$-turn span context; gold-turn Recall@8+win $= 79.1\%$), and evaluate \emph{all 446 Category-5 adversarial unanswerable questions} (explicitly omitted by \textsc{Mem0}~\cite{chhikara2025mem0}) alongside a stratified sample of 446 answerable Category 1--4 questions ($N=892$, seed 42). Table~\ref{tab:public} (Panel~B) reveals a striking failure mode in Chat LLM-as-Judge: \textbf{probability quantization collapse}. Both \texttt{DeepSeek Chat} and \texttt{Gem 3.5 FL} emit near-binary extreme scores ($p \le 0.10$ or $p \ge 0.90$) on 90.7--99.3\% of queries (leaving only \textbf{0.1--0.4\%} of probabilities in $(0.20, 0.80)$), capping AUROC at 0.892--0.933 and preventing margin gating at $m=0.30$ from filtering any errors (89.5--90.3\% selective accuracy at 100\% coverage). In contrast, all four cloud decision models (\texttt{Jev 1.14}, \texttt{Gemini Dec-1}, \texttt{Liquid d1.3}, \texttt{Pplx v1.3}) produce smooth, calibrated probabilities (7.3--16.1\% mid-range), achieving \textbf{AUROC 0.965--0.979}, Brier \textbf{0.057--0.080} (vs.\ 0.086--0.106), lifting selective accuracy at $m=0.30$ to \textbf{94.4--95.5\%} (halving error rates, with \texttt{Jev 1.14} fastest at 198\,ms p50 and +9.7\,pp higher answerable recall than \texttt{Gemini Dec-1}), and honestly abstaining on 72.4--90.5\% of retrieval-missed answerable queries ($N=105$; \texttt{Pplx}: 72.4\%, \texttt{Jev}: 79.0\%, \texttt{Liquid}: 86.7\%, \texttt{Gemini}: 90.5\%).
+
+\paragraph{End-to-End Decision-Gated QA ($J$-Score).}
+Pairing Epistia's turn-level hybrid retrieval and date-anchored synthesis (\texttt{deepseek-chat} generator + binary \textsc{LoCoMo}-style $J$-score judge; $N=891$ after 1 generator JSON parse error on \texttt{L7\_84}) over the same queries shows why gating is essential: ungated RAG scores 71.9\% on Cat~1--4 but collapses to \textbf{3.6\%} on Cat~5 adversarial queries (\textbf{37.7\%} All-5 $J$). Adding Epistia's 3-band decision gate (rejecting $p < 0.30$ with 0 generator calls and answering on tentative/confirmed bands) lifts every cloud decision model---with \texttt{Pplx v1.3} (\textbf{68.1\%} Cat~1--4, \textbf{94.6\%} Cat~5) and \texttt{Liquid d1.3} (67.4\% Cat~1--4, 95.3\% Cat~5) reaching \textbf{81.4\%}, \texttt{Gemini Dec-1} 80.1\%, and \texttt{Jev 1.14} 79.9\% All-5 $J$---outperforming ungated RAG (+42.2--43.7\,pp), prompt-level self-abstention (81.0\% for top two), and both Chat LLM-as-Judge gates (which stall at 78.1--78.9\% across both $p \ge 0.30$ and $p \ge 0.70$ because quantization collapse leaves virtually no mass in the tentative band) while skipping \textbf{57.0--62.2\%} of generator-LLM calls at $p < 0.30$ (\textbf{61.5--71.8\%} at strict $p < 0.70$, where Cat~5 abstention reaches 96.4--98.4\% and All-5 $J$ is 74.8--79.9\%). As a ballpark reference, our zero-extraction-LLM Cat~1--4 score (68.1\%) sits alongside \textsc{Mem0$^g$}'s reported 68.4\% (noting that \textsc{Mem0$^g$} used \texttt{gpt-4o-mini} across all 1{,}540 Cat~1--4 queries rather than \texttt{deepseek-chat} on our stratified $N=446$ sample).
+
+\section{Discussion, Failure Modes, and Limitations}
+\label{sec:limitations}
+
+Our experiments surface four practical failure modes that directly inform future epistemic KG design:
+\begin{itemize}
+    \item \textbf{Missing document/section context in narrow quote spans:} As shown in Sections~\ref{sec:anaphora} and~5.3, strict entailment decision models refuse to confirm edges whose isolated quote uses pronouns (\emph{``we''}, \emph{``the system''}), passive constructions, or section-level scope omitted from the sentence. Verification harnesses must pass document/section headers and surrounding span context ($\pm 250$ chars) rather than isolated sentences.
+    \item \textbf{Document-scoped coreference bleed (resolved via judge-gated dedup):} In earlier builds without cross-document merge verification, generic headings (\emph{``Appendix~A''}, \emph{``Figure~1''}) and analogous architectural nodes (\emph{LightRAG} $\rightarrow$ \emph{HippoRAG indexing design}) merged across papers during semantic deduplication. Routing all cross-document merge candidates through C1-batched decision-model checks (zero language-specific string heuristics) plus deterministic self-loop blocking eliminates all self-loops (\texttt{0/0} in \texttt{v8-gem}/\texttt{v8-jev}) and cleanly separates document-local artifacts without hurting cross-paper entity bridges.
+    \item \textbf{Vendor-dependent probability semantics:} No single decision model dominates every axis simultaneously: \texttt{Liquid d1.3} and \texttt{Pplx v1.3} excel at binary entailment, Open-World negation, and contradiction detection, whereas \texttt{Gemini Dec-1} and \texttt{Jev 1.14} lead in multi-winner ambiguity calibration. Systems combining decision models should match model properties to the operator (e.g., strict entailment for P1/P4 vs.\ well-calibrated entropy for P2 choice) or validate on a small calibration probe.
+    \item \textbf{Black-box APIs, gateway latency, and future baselines:} While \textsc{SciFact} ($N=300$) and \textsc{LoCoMo}-Adversarial ($N=892$) validate our operators at public-benchmark scale, six of our seven decision models remain commercial black-box endpoints whose training mixtures and calibration procedures are proprietary; long-term scientific reproducibility therefore relies critically on open-weights decision models such as local \texttt{Kev 9B} (which matched cloud models at 93.3\% on Task~3A, 0.0\% FP-Entail, and 79.7\% on \textsc{SciFact}) alongside our open-source architecture. Finally, wall-clock latency comparisons reflect heterogeneous API gateways (OpenRouter proxy vs.\ native Google/DeepSeek APIs vs.\ a local 16\,GB Ollama host); controlled co-located throughput measurements, full multi-turn \textsc{LongMemEval}~\cite{wu2025longmemeval} runs, and direct head-to-head runs against specialized NLI cross-encoders (\textsc{MiniCheck}, \textsc{AlignScore}) and calibrated first-token logprob judges remain important future work.
+\end{itemize}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Separating generative extraction from single-forward-pass calibrated decision models transforms knowledge graphs from brittle, overconfident triple stores into auditable epistemic engines. Across nine models on \textsc{Epistia-DecisionEval-v1.0} ($N=145$/model), \textsc{SciFact} Dev ($N=300$), and \textsc{LoCoMo}-Adversarial ($N=892$), decision models match or surpass two native Chat LLM-as-Judge baselines in calibration, selective risk--coverage (avoiding chat-judge probability quantization collapse, AUROC 0.965--0.979 vs.\ 0.892--0.933), and 3-way Open-World accuracy at up to $2.5\times$ lower latency with zero schema failures. Yet our ablations prove that the model alone is not enough: \emph{architectural epistemic hygiene}---an explicit \texttt{none} option in retrieval choice, two-question atomic decomposition for Open-World negation, positive-only damped log-odds corroboration, span-context packing, and decision-gated answer synthesis---is what turns raw probability heads into honest, hallucination-resistant knowledge graph reasoning.
+
+{\small
+\setlength{\bibsep}{0.6pt plus 0.2pt}
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}

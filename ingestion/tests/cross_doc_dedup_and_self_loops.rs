@@ -244,6 +244,7 @@ async fn remember_structured_blocks_self_loop_edges_by_default() {
         valid_from: None,
         valid_until: None,
         layer: None,
+        props: None,
     }];
 
     let rep = remember_structured(&db, &nodes, &edges, &RememberStructuredOpts::default())

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "epistia"
-version = "0.6.2"
+version = "0.7.0"
 description = "Python SDK for Epistia — an epistemic knowledge graph engine with calibrated decision models, Open-World semantics, bi-temporal overlay layers, and isolated app-state."
 readme = "README.md"
 license = { text = "Apache-2.0" }

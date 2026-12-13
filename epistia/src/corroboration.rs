@@ -30,15 +30,32 @@ pub fn sigmoid(x: f64) -> f64 {
 }
 
 /// Combine entailment probabilities from multiple **distinct** sources using
-/// damped log-odds over positive evidence (`p_i > 0.50`):
+/// positive-only damped log-odds over entailing evidence (`p_i > 0.50`):
 ///
 /// `logit(p_comb) = logit(p_max) + alpha * sum_{i != max, p_i > 0.50} logit(p_i)`
+///
+/// ### Why non-entailing scores (`p_i <= 0.50`) are intentionally ignored
+/// Under Epistia's Open-World entailment semantics, a low entailment probability
+/// from a passage (`p_i <= 0.50`, often `0.001..0.05` on strict decision models)
+/// usually means the passage simply does not mention or establish the triple —
+/// *not* that it disproves a fact proved elsewhere. Subtracting negative log-odds
+/// would let a single tangential document destroy a confirmed edge. Genuine
+/// factual contradictions between sources are instead detected and surfaced
+/// separately via the `contradiction` table so conflicting claims remain visible
+/// rather than being averaged into a misleading middle probability.
+///
+/// ### Calibration note
+/// Individual single-pass judge probabilities are calibrated by the decision model;
+/// this multi-source combination rule (`alpha = 0.70`, ceiling `0.995`) and quadratic
+/// tentative damping (`p^2`) are transparent engineering heuristics rather than a
+/// jointly calibrated Bayesian posterior.
 ///
 /// Properties:
 /// - Single source `[p]` returns `p` verbatim (clamped to `[0.0, 1.0]`).
 /// - Repeated weak-positive sources (`2x ~0.62`, `3x ~0.59`) cross `0.70`.
 /// - Repeated negative sources (`3x 0.25`) NEVER inflate (`max = 0.25`).
 /// - A strong later source (`0.85`) rehabilitates an earlier weak/vague source (`0.25`).
+/// - Order-invariant (all permutations yield the same combined score).
 pub fn combine_corroboration_p(scores: &[f32], alpha: f32) -> Option<f32> {
     let finite: Vec<f32> = scores
         .iter()
@@ -75,6 +92,10 @@ pub fn combine_corroboration_p(scores: &[f32], alpha: f32) -> Option<f32> {
 
 /// Map an effective entailment probability + decision margin to an `EdgeStatus`
 /// using the same IEEE-754 boundary tolerance (`1e-6`) as `SystemOneJudge`.
+///
+/// Judged edges that fall inside the uncertainty margin `(0.5 - m, 0.5 + m)` become
+/// [`EdgeStatus::Tentative`]; [`EdgeStatus::Proposed`] is reserved exclusively for
+/// unjudged edges (`judge_p IS NULL`).
 pub fn classify_edge_status(effective_p: f32, margin: f32) -> EdgeStatus {
     let dist = (effective_p - 0.5).abs();
     if dist + 1e-6 >= margin {
@@ -84,11 +105,11 @@ pub fn classify_edge_status(effective_p: f32, margin: f32) -> EdgeStatus {
             EdgeStatus::Rejected
         }
     } else {
-        EdgeStatus::Proposed
+        EdgeStatus::Tentative
     }
 }
 
-/// Epistemic certainty band label for an edge (used in Kev states, MCP, Ask, and Studio).
+/// Epistemic certainty band label for an edge (used in judge states, MCP, Ask, and Studio).
 pub fn edge_certainty_band(
     status: &str,
     judge_p: Option<f64>,
@@ -98,6 +119,11 @@ pub fn edge_certainty_band(
         "confirmed" => "confirmed",
         "rejected" => "rejected",
         "superseded" => "superseded",
+        "tentative" => match judge_p {
+            Some(p) if p + 1e-6 >= min_tentative_p as f64 => "tentative",
+            Some(_) => "low",
+            None => "tentative",
+        },
         "proposed" => match judge_p {
             Some(p) if p + 1e-6 >= min_tentative_p as f64 => "tentative",
             Some(_) => "low",
@@ -110,11 +136,14 @@ pub fn edge_certainty_band(
 /// Effective confidence weight for graph traversal and PPR.
 ///
 /// - `confirmed` edges keep full confidence (`judge_p.unwrap_or(weight)`).
-/// - `proposed` (tentative / low) edges are quadratically damped (`p^2`),
-///   ensuring confirmed paths always outrank tentative paths while still
-///   allowing tentative neighborhoods to participate.
+/// - `tentative` edges are quadratically damped (`judge_p^2`, falling back to `weight^2`).
+/// - `proposed` (unjudged) edges use the explicit `weight` prior fallback (`weight^2`).
 pub fn edge_confidence_weight(status: &str, judge_p: Option<f64>, weight: f64) -> f64 {
-    let base = judge_p.unwrap_or(weight).clamp(0.0, 1.0);
+    let base = if status == "proposed" {
+        weight.clamp(0.0, 1.0)
+    } else {
+        judge_p.unwrap_or(weight).clamp(0.0, 1.0)
+    };
     if status == "confirmed" {
         base
     } else {
@@ -185,14 +214,14 @@ mod tests {
     fn ieee754_boundary_confirmed_and_rejected() {
         assert_eq!(classify_edge_status(0.70, 0.20), EdgeStatus::Confirmed);
         assert_eq!(classify_edge_status(0.30, 0.20), EdgeStatus::Rejected);
-        assert_eq!(classify_edge_status(0.699, 0.20), EdgeStatus::Proposed);
-        assert_eq!(classify_edge_status(0.301, 0.20), EdgeStatus::Proposed);
+        assert_eq!(classify_edge_status(0.699, 0.20), EdgeStatus::Tentative);
+        assert_eq!(classify_edge_status(0.301, 0.20), EdgeStatus::Tentative);
     }
 
     #[test]
     fn confidence_weight_favors_confirmed_over_tentative() {
         let w_conf = edge_confidence_weight("confirmed", Some(0.85), 0.5);
-        let w_tent = edge_confidence_weight("proposed", Some(0.65), 0.5);
+        let w_tent = edge_confidence_weight("tentative", Some(0.65), 0.5);
         assert!((w_conf - 0.85).abs() < 1e-9);
         assert!((w_tent - 0.4225).abs() < 1e-9);
         assert!(w_conf > 2.0 * w_tent);
@@ -203,5 +232,81 @@ mod tests {
         let eff = combine_answer_and_path_p(0.88, Some(0.60), Some(0.60));
         assert!((eff - 0.528).abs() < 1e-3, "got {eff}");
         assert!(eff <= 0.60);
+    }
+
+    #[test]
+    fn corroboration_invariants_permutation_monotonicity_and_nan_safety() {
+        // Non-finite inputs are filtered safely; all-non-finite returns None.
+        assert_eq!(combine_corroboration_p(&[f32::NAN, f32::INFINITY, f32::NEG_INFINITY], 0.70), None);
+        let cleaned = combine_corroboration_p(&[f32::NAN, 0.62, f32::INFINITY, 0.64], 0.70).unwrap();
+        let clean_ref = combine_corroboration_p(&[0.62, 0.64], 0.70).unwrap();
+        assert!((cleaned - clean_ref).abs() < 1e-6);
+
+        // alpha = 0.0 degenerates strictly to max(clamped_scores).
+        let a0 = combine_corroboration_p(&[0.55, 0.68, 0.62, 0.10], 0.0).unwrap();
+        assert!((a0 - 0.68).abs() < 1e-6);
+
+        // Permutation invariance across all 6 permutations of a mixed 3-tuple.
+        let perms = [
+            [0.12f32, 0.61, 0.74],
+            [0.12, 0.74, 0.61],
+            [0.61, 0.12, 0.74],
+            [0.61, 0.74, 0.12],
+            [0.74, 0.12, 0.61],
+            [0.74, 0.61, 0.12],
+        ];
+        let base = combine_corroboration_p(&perms[0], 0.70).unwrap();
+        for perm in &perms[1..] {
+            let v = combine_corroboration_p(perm, 0.70).unwrap();
+            assert!((v - base).abs() < 1e-6, "order changed result: {perm:?} -> {v} vs {base}");
+        }
+
+        // Monotonicity in alpha and in adding positive evidence; ceiling <= 0.995.
+        for base_scores in [&[0.55f32, 0.60][..], &[0.65, 0.70, 0.80][..], &[0.99, 0.99, 0.99][..]] {
+            let mut prev = 0.0f32;
+            for step in 0..=10 {
+                let alpha = step as f32 * 0.1;
+                let p = combine_corroboration_p(base_scores, alpha).unwrap();
+                assert!(p.is_finite() && (0.0..=0.995).contains(&p), "out of bounds: {p}");
+                assert!(p + 1e-6 >= prev, "non-monotonic in alpha={alpha}: {p} < {prev}");
+                prev = p;
+            }
+            let base_p = combine_corroboration_p(base_scores, 0.70).unwrap();
+            let mut extended = base_scores.to_vec();
+            extended.push(0.58);
+            let ext_p = combine_corroboration_p(&extended, 0.70).unwrap();
+            assert!(ext_p + 1e-6 >= base_p, "adding positive evidence decreased score: {ext_p} < {base_p}");
+        }
+    }
+
+    #[test]
+    fn margin_classification_symmetry_and_weak_link_upper_bound_grid() {
+        for margin in [0.0f32, 0.05, 0.15, 0.20, 0.30, 0.50] {
+            for i in 0..=100 {
+                let p = i as f32 / 100.0;
+                let st = classify_edge_status(p, margin);
+                let mirror = classify_edge_status(1.0 - p, margin);
+                if (p - 0.5).abs() > 1e-4 {
+                    match st {
+                        EdgeStatus::Confirmed => assert_eq!(mirror, EdgeStatus::Rejected),
+                        EdgeStatus::Rejected => assert_eq!(mirror, EdgeStatus::Confirmed),
+                        EdgeStatus::Tentative => assert_eq!(mirror, EdgeStatus::Tentative),
+                        other => panic!("unexpected status {other:?}"),
+                    }
+                }
+            }
+        }
+
+        for a in [0.0f32, 0.25, 0.55, 0.88, 1.0, 1.5] {
+            for e in [0.0f32, 0.30, 0.60, 0.95, 1.0] {
+                for pp in [0.0f32, 0.20, 0.50, 0.85, 1.0] {
+                    let eff = combine_answer_and_path_p(a, Some(e), Some(pp));
+                    assert!((0.0..=1.0).contains(&eff));
+                    assert!(eff <= a.clamp(0.0, 1.0) + 1e-6);
+                    assert!(eff <= e.clamp(0.0, 1.0) + 1e-6);
+                    assert!(eff <= pp.clamp(0.0, 1.0) + 1e-6);
+                }
+            }
+        }
     }
 }

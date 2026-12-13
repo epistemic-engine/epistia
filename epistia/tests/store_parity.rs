@@ -565,6 +565,135 @@ async fn run_full_parity_suite(c: &Epistia, embed_calls: &AtomicUsize) {
     let stats = c.store().namespace_stats(c.namespace()).await.unwrap();
     assert!(stats.content_nodes >= 4);
     assert!(stats.relation_nodes >= 2);
+
+    // ── Schema v10 Parity: Tentative edges, edge.props, node_alias, bi-temporality, readonly guards ──
+    let v10_a = c
+        .add_node(
+            Node::new("entity", "ParityV10A", "Initial body before edit")
+                .valid_from("2024-01-01")
+                .valid_until("2026-01-01"),
+        )
+        .await
+        .unwrap();
+    let v10_b = c
+        .add_node(Node::new("entity", "ParityV10B", "Target entity"))
+        .await
+        .unwrap();
+    let v10_peer = c
+        .add_node(Node::new("entity", "ParityV10A Peer", "Secondary source mention"))
+        .await
+        .unwrap();
+
+    // 1. Explicit Tentative edge + qualified edge.props + RFC 7396 merge + query_edges
+    let v10_edge = c
+        .add_edge(
+            Edge::proposed(&v10_a, &rel_uses, &v10_b)
+                .props(json!({ "dataset": "parity", "metric": "f1" })),
+        )
+        .await
+        .unwrap();
+    c.store()
+        .set_edge_judgement(c.namespace(), &v10_edge, 0.61, "tentative")
+        .await
+        .unwrap();
+    let qe_tent = c
+        .query_edges(
+            &epistia::EdgeFilter::new()
+                .statuses(vec![EdgeStatus::Tentative])
+                .prop(PropFilter::Eq("dataset".into(), json!("parity"))),
+        )
+        .await
+        .unwrap();
+    assert_eq!(qe_tent.len(), 1);
+    assert_eq!(qe_tent[0].id, v10_edge);
+    assert_eq!(
+        qe_tent[0].props.as_ref().and_then(|p| p.get("metric")).and_then(|v| v.as_str()),
+        Some("f1")
+    );
+
+    c.update_edge(
+        &v10_edge,
+        &epistia::EdgeUpdate {
+            status: Some(EdgeStatus::Confirmed),
+            judge_p: Some(Some(0.91)),
+            props: Some(epistia::PropsPatch::Merge(json!({ "verified": true, "metric": null }))),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let qe_conf = c
+        .query_edges(
+            &epistia::EdgeFilter::new()
+                .prop(PropFilter::Eq("verified".into(), json!(true))),
+        )
+        .await
+        .unwrap();
+    assert_eq!(qe_conf.len(), 1);
+    assert!(
+        qe_conf[0].props.as_ref().and_then(|p| p.get("metric")).is_none(),
+        "RFC 7396 null must delete edge.props key"
+    );
+    let e_hist = c.edge_history(&v10_edge).await.unwrap();
+    assert!(e_hist.len() >= 2, "edge_history must record judgement + update revisions");
+
+    // 2. Bi-temporal node_version + get_node_at(as_of, known_at)
+    c.update_node(
+        &v10_a,
+        NodeUpdate {
+            body: Some("Revised body after edit".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let n_hist = c.node_history(&v10_a).await.unwrap();
+    assert_eq!(n_hist.len(), 2, "node_history returns historical version + current head");
+    assert_eq!(n_hist[0].body, "Initial body before edit");
+    assert_eq!(n_hist[1].body, "Revised body after edit");
+    let past_node = c
+        .get_node_at(&v10_a, Some("2025-06-01"), Some(&n_hist[0].tx_from))
+        .await
+        .unwrap()
+        .expect("node must exist at historical tx_from & valid as_of");
+    assert_eq!(past_node.body, "Initial body before edit");
+    let out_of_window = c
+        .get_node_at(&v10_a, Some("2026-06-01"), None)
+        .await
+        .unwrap();
+    assert!(out_of_window.is_none(), "expired node must be hidden outside valid_until");
+
+    // 3. Reversible node_alias + soft_delete cleanup keeping peer visible
+    c.alias_node(&v10_peer, &v10_b, None, Some(0.92), None)
+        .await
+        .unwrap();
+    assert_eq!(c.list_node_aliases(Some(&v10_b)).await.unwrap().len(), 1);
+    assert!(c.soft_delete_node(&v10_b).await.unwrap());
+    assert!(
+        c.list_node_aliases(Some(&v10_b)).await.unwrap().is_empty(),
+        "soft_delete_node must remove incident node_alias rows on both SQLite and Postgres"
+    );
+    let peer_still_visible = c
+        .query_nodes(&NodeFilter::new().kind("entity"))
+        .await
+        .unwrap();
+    assert!(
+        peer_still_visible.iter().any(|n| n.id.as_deref() == Some(v10_peer.as_str())),
+        "peer node must remain visible after canonical is soft-deleted"
+    );
+
+    // 4. Readonly layer write refusal parity (SQLite + Postgres)
+    c.upsert_layer(LayerMeta {
+        description: Some("Readonly layer for parity test".into()),
+        readonly: true,
+        ..LayerMeta::new("ro_parity")
+    })
+    .await
+    .unwrap();
+    let ro_err = c
+        .add_node(Node::new("entity", "Forbidden", "Should fail").layer("ro_parity"))
+        .await;
+    assert!(ro_err.is_err(), "inserting into readonly layer must fail on both backends");
 }
 
 #[tokio::test]

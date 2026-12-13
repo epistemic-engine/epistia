@@ -74,7 +74,14 @@ async fn schema_v8_to_v9_migration_preserves_nodes_slugs_and_creates_app_tables(
             .unwrap();
         let conn = store.conn();
         conn.execute_batch(
-            "DROP TABLE IF EXISTS app_messages;
+            "DROP VIEW IF EXISTS edge_traversable;
+             DROP VIEW IF EXISTS edge_resolved;
+             DROP TRIGGER IF EXISTS node_alias_check_ins;
+             DROP TRIGGER IF EXISTS node_alias_check_upd;
+             DROP TABLE IF EXISTS node_alias;
+             DROP TABLE IF EXISTS node_version;
+             DROP TABLE IF EXISTS edge_history;
+             DROP TABLE IF EXISTS app_messages;
              DROP TABLE IF EXISTS app_threads;
              DROP TABLE IF EXISTS app_documents;
              DROP TABLE IF EXISTS app_audit_events;

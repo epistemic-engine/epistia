@@ -48,6 +48,7 @@ class Edge:
     valid_from: str | None = None
     valid_until: str | None = None
     layer: str | None = None
+    props: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -65,12 +66,14 @@ class Edge:
             d["valid_until"] = self.valid_until
         if self.layer is not None:
             d["layer"] = self.layer
+        if self.props is not None:
+            d["props"] = self.props
         return d
 
 
 @dataclass(slots=True)
 class PropFilter:
-    """Structured metadata filter condition on `node.props` (0-LLM SQL evaluation).
+    """Structured metadata filter condition on `node.props` or `edge.props` (0-LLM SQL evaluation).
 
     Supported operators (`op`): `"eq"`, `"ne"`, `"missing_or_eq"`, `"in"`, `"not_in"`,
     `"gt"`, `"gte"`, `"lt"`, `"lte"`, `"missing_or_gt"`, `"missing_or_lte"`, `"exists"`.

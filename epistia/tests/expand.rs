@@ -219,8 +219,8 @@ async fn tentative_edges_participate_damped_while_low_and_strict_filter_cleanly(
     let _e_unj = c.add_edge(Edge::proposed(&seed, &rel, &unj_n)).await.unwrap();
 
     c.store().set_edge_judgement("a", &e_conf, 0.85, "confirmed").await.unwrap();
-    c.store().set_edge_judgement("a", &e_tent, 0.62, "proposed").await.unwrap();
-    c.store().set_edge_judgement("a", &e_low, 0.42, "proposed").await.unwrap();
+    c.store().set_edge_judgement("a", &e_tent, 0.62, "tentative").await.unwrap();
+    c.store().set_edge_judgement("a", &e_low, 0.42, "tentative").await.unwrap();
 
     // Default expand: includes confirmed (0.85) + tentative (0.62), excludes low (0.42) & unjudged
     let sub = c.expand(ExpandOpts::from(&[&seed]).hops(1)).await.unwrap();

@@ -354,6 +354,7 @@ pub async fn exec_evidence_pack(
     max_edges: Option<usize>,
     margin: f32,
     as_of: Option<&str>,
+    known_at: Option<&str>,
     layers: Option<&[String]>,
     include_node_props: bool,
     surface_unmaterialized: bool,
@@ -381,7 +382,10 @@ pub async fn exec_evidence_pack(
     } else {
         RecallOpts::text_only(recall_limit)
     };
-    recall_opts = recall_opts.layers_opt(layers_vec.clone());
+    recall_opts = recall_opts
+        .layers_opt(layers_vec.clone())
+        .as_of_opt(as_of.map(str::to_string))
+        .known_at_opt(known_at.map(str::to_string));
     let hits = c.recall(query, recall_opts).await.map_err(|e| e.to_string())?;
 
     if hits.is_empty() {
@@ -412,11 +416,24 @@ pub async fn exec_evidence_pack(
 
     let hit_ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
     let hit_scores: HashMap<String, f32> = hits.iter().map(|h| (h.id.clone(), h.rrf)).collect();
-    let loaded = c
-        .store()
-        .nodes_by_ids(&ns, &hit_ids)
-        .await
-        .map_err(|e| e.to_string())?;
+    let loaded = if known_at.is_some() || as_of.is_some() {
+        let mut out = Vec::with_capacity(hit_ids.len());
+        for id in &hit_ids {
+            if let Some(n) = c
+                .get_node_at(id, as_of, known_at)
+                .await
+                .map_err(|e| e.to_string())?
+            {
+                out.push(n);
+            }
+        }
+        out
+    } else {
+        c.store()
+            .nodes_by_ids(&ns, &hit_ids)
+            .await
+            .map_err(|e| e.to_string())?
+    };
     let by_id: HashMap<String, Node> = loaded
         .into_iter()
         .filter_map(|n| n.id.clone().map(|id| (id, n)))
@@ -502,6 +519,7 @@ pub async fn exec_evidence_pack(
                     .hops(h)
                     .bidirectional(true)
                     .as_of_opt(as_of.map(str::to_string))
+                    .known_at_opt(known_at.map(str::to_string))
                     .layers_opt(layers_vec.clone()),
             )
             .await
@@ -513,23 +531,29 @@ pub async fn exec_evidence_pack(
             .filter(|id| !sub_nodes_map.contains_key(id))
             .collect();
         if !extra_ids.is_empty() {
-            if let Ok(extra_nodes) = c.store().nodes_by_ids(&ns, &extra_ids).await {
-                for n in extra_nodes {
-                    if layer_allowed_pub(&n.layer, layers) {
-                        if let Some(id) = n.id.clone() {
-                            sub_nodes_map.insert(id, n);
-                        }
+            let extra_nodes = c
+                .store()
+                .nodes_by_ids(&ns, &extra_ids)
+                .await
+                .map_err(|e| e.to_string())?;
+            for n in extra_nodes {
+                if layer_allowed_pub(&n.layer, layers) {
+                    if let Some(id) = n.id.clone() {
+                        sub_nodes_map.insert(id, n);
                     }
                 }
             }
         }
         let edge_ids: Vec<String> = sub.edges.iter().map(|e| e.id.clone()).take(edge_cap).collect();
         if !edge_ids.is_empty() {
-            if let Ok(rows) = c.store().resolved_edges_by_ids(&edge_ids).await {
-                for r in rows {
-                    if layer_allowed_pub(&r.layer, layers) {
-                        expanded_edges.push(r);
-                    }
+            let rows = c
+                .store()
+                .resolved_edges_by_ids(&edge_ids)
+                .await
+                .map_err(|e| e.to_string())?;
+            for r in rows {
+                if layer_allowed_pub(&r.layer, layers) {
+                    expanded_edges.push(r);
                 }
             }
         }
@@ -871,7 +895,7 @@ pub async fn exec_traverse(
 
     // Load bi-temporally active edges (both SQLite & PostgreSQL enforce as_of here!)
     let statuses = if include_tentative {
-        vec![EdgeStatus::Confirmed, EdgeStatus::Proposed]
+        vec![EdgeStatus::Confirmed, EdgeStatus::Tentative, EdgeStatus::Proposed]
     } else {
         vec![EdgeStatus::Confirmed]
     };
@@ -958,11 +982,14 @@ pub async fn exec_traverse(
             .into_iter()
             .collect();
         if !missing_ids.is_empty() {
-            if let Ok(fetched) = c.store().nodes_by_ids(&ns, &missing_ids).await {
-                for n in fetched {
-                    if let Some(id) = n.id.clone() {
-                        node_cache.insert(id, n);
-                    }
+            let fetched = c
+                .store()
+                .nodes_by_ids(&ns, &missing_ids)
+                .await
+                .map_err(|e| e.to_string())?;
+            for n in fetched {
+                if let Some(id) = n.id.clone() {
+                    node_cache.insert(id, n);
                 }
             }
         }
@@ -1000,11 +1027,14 @@ pub async fn exec_traverse(
         .cloned()
         .collect();
     if !still_missing.is_empty() {
-        if let Ok(fetched) = c.store().nodes_by_ids(&ns, &still_missing).await {
-            for n in fetched {
-                if let Some(id) = n.id.clone() {
-                    node_cache.insert(id, n);
-                }
+        let fetched = c
+            .store()
+            .nodes_by_ids(&ns, &still_missing)
+            .await
+            .map_err(|e| e.to_string())?;
+        for n in fetched {
+            if let Some(id) = n.id.clone() {
+                node_cache.insert(id, n);
             }
         }
     }
@@ -1219,7 +1249,7 @@ pub async fn exec_cross_layer_contradictions(
 
     // Load active edges (respecting as_of)
     let statuses = if include_proposed_source {
-        vec![EdgeStatus::Confirmed, EdgeStatus::Proposed]
+        vec![EdgeStatus::Confirmed, EdgeStatus::Tentative, EdgeStatus::Proposed]
     } else {
         vec![EdgeStatus::Confirmed]
     };
@@ -1300,15 +1330,21 @@ pub async fn exec_cross_layer_contradictions(
     if pairs.len() < pair_cap {
         let mut src_claims: Vec<Node> = Vec::new();
         for l in &src_set {
-            if let Ok(ns_nodes) = c.store().list_nodes_in_layer(&ns, l, Some("claim"), 200).await {
-                src_claims.extend(ns_nodes);
-            }
+            let ns_nodes = c
+                .store()
+                .list_nodes_in_layer(&ns, l, Some("claim"), 200)
+                .await
+                .map_err(|e| e.to_string())?;
+            src_claims.extend(ns_nodes);
         }
         let mut ref_claims: Vec<Node> = Vec::new();
         for l in &ref_set {
-            if let Ok(ns_nodes) = c.store().list_nodes_in_layer(&ns, l, Some("claim"), 200).await {
-                ref_claims.extend(ns_nodes);
-            }
+            let ns_nodes = c
+                .store()
+                .list_nodes_in_layer(&ns, l, Some("claim"), 200)
+                .await
+                .map_err(|e| e.to_string())?;
+            ref_claims.extend(ns_nodes);
         }
         let mut scored_claim_pairs: Vec<(f32, Node, Node)> = Vec::new();
         for sc in &src_claims {
@@ -1381,7 +1417,7 @@ pub async fn exec_cross_layer_contradictions(
         c.store()
             .edge_evidence_for_edges(&ns, &all_pair_edge_ids)
             .await
-            .unwrap_or_default()
+            .map_err(|e| e.to_string())?
     };
 
     // Judge candidate pairs in compact C1 batches of 6
@@ -1478,7 +1514,7 @@ pub async fn exec_cross_layer_contradictions(
                 PairCandidate::Edges { src_edge, ref_edge, basis } => {
                     let mut recorded_id: Option<String> = None;
                     if is_conflict && record {
-                        if let Ok(cid) = c
+                        let cid = c
                             .store()
                             .add_contradiction(
                                 &src_edge.id,
@@ -1487,10 +1523,9 @@ pub async fn exec_cross_layer_contradictions(
                                 did.as_deref(),
                             )
                             .await
-                        {
-                            recorded_id = Some(cid);
-                            recorded_count += 1;
-                        }
+                            .map_err(|e| e.to_string())?;
+                        recorded_id = Some(cid);
+                        recorded_count += 1;
                     }
                     json!({
                         "kind": "edge_pair",
@@ -1760,7 +1795,7 @@ pub async fn exec_check_invariants(
 
     let all_edges: Vec<ResolvedEdgeRow> = if any_rel_rule {
         let statuses = if any_tentative {
-            vec![EdgeStatus::Confirmed, EdgeStatus::Proposed]
+            vec![EdgeStatus::Confirmed, EdgeStatus::Tentative, EdgeStatus::Proposed]
         } else {
             vec![EdgeStatus::Confirmed]
         };
@@ -1793,7 +1828,7 @@ pub async fn exec_check_invariants(
         c.store()
             .nodes_by_ids(&ns, &ids)
             .await
-            .unwrap_or_default()
+            .map_err(|e| e.to_string())?
             .into_iter()
             .filter_map(|n| n.id.map(|id| (id, n.layer)))
             .collect()
@@ -2055,7 +2090,11 @@ async fn compute_parent_contexts(
 ) -> HashMap<String, Value> {
     let Ok(edges) = c
         .store()
-        .resolved_edges(ns, &[EdgeStatus::Confirmed, EdgeStatus::Proposed], as_of)
+        .resolved_edges(
+            ns,
+            &[EdgeStatus::Confirmed, EdgeStatus::Tentative, EdgeStatus::Proposed],
+            as_of,
+        )
         .await
     else {
         return HashMap::new();

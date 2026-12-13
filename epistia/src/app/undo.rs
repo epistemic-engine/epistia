@@ -5,13 +5,15 @@ use std::collections::{HashMap, HashSet};
 
 use crate::error::{Error, Result};
 use crate::model::{
-    BatchOp, BatchReport, Edge, EdgeStatus, Node, NodeUpdate, PropsPatch, SlugPatch,
+    BatchOp, BatchReport, Edge, EdgeStatus, EdgeUpdate, Node, NodeUpdate, PropsPatch, SlugPatch,
+    ValidTimePatch,
 };
 use crate::temporal::now_utc_iso;
 use crate::Epistia;
 
 use super::model::{
-    AuditFilter, EdgeSnapshot, GraphStateBundle, NewAuditEvent, NodeSnapshot, UndoRedoOutcome,
+    AuditFilter, EdgeSnapshot, GraphStateBundle, NewAuditEvent, NodeAliasSnapshot, NodeSnapshot,
+    UndoRedoOutcome,
 };
 use super::store::AppStore;
 
@@ -57,6 +59,8 @@ pub async fn capture_graph_bundle(
                 layer: n.layer,
                 props: n.props,
                 deleted_at: n.deleted_at,
+                valid_from: n.valid_from,
+                valid_until: n.valid_until,
             })
         })
         .collect();
@@ -72,16 +76,41 @@ pub async fn capture_graph_bundle(
             dst: e.dst,
             rel_id: e.rel_id,
             weight: e.weight,
+            judge_p: e.judge_p,
             status: EdgeStatus::parse_str(&e.status).unwrap_or(EdgeStatus::Proposed),
             evidence: e.evidence,
             valid_from: e.valid_from,
             valid_until: e.valid_until,
             layer: e.layer,
+            props: e.props,
         })
         .collect();
     edges.sort_by(|a, b| a.id.cmp(&b.id));
 
-    Ok(GraphStateBundle { nodes, edges })
+    let node_id_set: HashSet<&str> = dedup_nodes.iter().map(String::as_str).collect();
+    let mut aliases: Vec<NodeAliasSnapshot> = store
+        .list_node_aliases(ns, None)
+        .await?
+        .into_iter()
+        .filter(|a| {
+            node_id_set.contains(a.alias_id.as_str())
+                || node_id_set.contains(a.canonical_id.as_str())
+        })
+        .map(|a| NodeAliasSnapshot {
+            alias_id: a.alias_id,
+            canonical_id: a.canonical_id,
+            source_id: a.source_id,
+            judge_p: a.judge_p,
+            decision_id: a.decision_id,
+        })
+        .collect();
+    aliases.sort_by(|a, b| a.alias_id.cmp(&b.alias_id));
+
+    Ok(GraphStateBundle {
+        nodes,
+        edges,
+        aliases,
+    })
 }
 
 /// Apply `target` graph state relative to `opposite` state in one atomic `apply_batch` transaction.
@@ -94,12 +123,20 @@ async fn apply_graph_bundle(
     let ns = epistia.namespace();
     let store = epistia.store();
 
-    // Load current state of every referenced node ID in one lookup.
+    // Load current state of every referenced node ID (including alias endpoints) in one lookup.
     let mut all_nids: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     for n in target.nodes.iter().chain(opposite.nodes.iter()) {
         if seen.insert(n.id.clone()) {
             all_nids.push(n.id.clone());
+        }
+    }
+    for a in target.aliases.iter().chain(opposite.aliases.iter()) {
+        if seen.insert(a.alias_id.clone()) {
+            all_nids.push(a.alias_id.clone());
+        }
+        if seen.insert(a.canonical_id.clone()) {
+            all_nids.push(a.canonical_id.clone());
         }
     }
     let current_nodes: HashMap<String, Node> = store
@@ -222,6 +259,14 @@ async fn apply_graph_bundle(
             kind: Some(snap.kind.clone()),
             slug: update_slug,
             props: Some(PropsPatch::Replace(snap.props.clone())),
+            valid_from: match &snap.valid_from {
+                Some(ts) => ValidTimePatch::Set(ts.clone()),
+                None => ValidTimePatch::Clear,
+            },
+            valid_until: match &snap.valid_until {
+                Some(ts) => ValidTimePatch::Set(ts.clone()),
+                None => ValidTimePatch::Clear,
+            },
         };
         let vec = computed_vecs.remove(&snap.id);
 
@@ -238,6 +283,8 @@ async fn apply_graph_bundle(
                     layer: snap.layer.clone(),
                     props: snap.props.clone(),
                     deleted_at: snap.deleted_at.clone(),
+                    valid_from: snap.valid_from.clone(),
+                    valid_until: snap.valid_until.clone(),
                 };
                 ops.push(BatchOp::CreateNode {
                     node,
@@ -266,25 +313,63 @@ async fn apply_graph_bundle(
                         embedding: None,
                     });
                 } else {
-                    ops.push(BatchOp::UpdateNode {
-                        id: snap.id.clone(),
-                        update,
-                        embedding: vec,
-                    });
+                    let desired_slug = match &update.slug {
+                        SlugPatch::Keep => cur.slug.as_deref(),
+                        SlugPatch::Set(s) => Some(s.as_str()),
+                        SlugPatch::Clear => None,
+                    };
+                    let unchanged = vec.is_none()
+                        && cur.label == snap.label
+                        && cur.body == snap.body
+                        && cur.kind == snap.kind
+                        && cur.slug.as_deref() == desired_slug
+                        && cur.props == snap.props
+                        && cur.valid_from == snap.valid_from
+                        && cur.valid_until == snap.valid_until;
+                    if !unchanged {
+                        ops.push(BatchOp::UpdateNode {
+                            id: snap.id.clone(),
+                            update,
+                            embedding: vec,
+                        });
+                    }
                 }
             }
         }
     }
 
-    // 3. Reconcile edges (create or restore status for `target.edges`; reject edges only in `opposite`).
+    // 3. Reconcile edges (create or restore full edge state including props & judge_p for `target.edges` when changed; reject edges only in `opposite`).
     let target_edge_ids: HashSet<&str> = target.edges.iter().map(|e| e.id.as_str()).collect();
     for esnap in &target.edges {
-        if store.get_edge(ns, &esnap.id).await?.is_some() {
-            ops.push(BatchOp::SetEdgeStatus {
-                edge_id: esnap.id.clone(),
-                status: esnap.status,
-                reason: Some(reason.to_string()),
-            });
+        if let Some(cur_e) = store.get_edge(ns, &esnap.id).await? {
+            let judge_eq = match (cur_e.judge_p, esnap.judge_p) {
+                (None, None) => true,
+                (Some(a), Some(b)) => (a - b).abs() <= 1e-9,
+                _ => false,
+            };
+            let edge_unchanged = cur_e.status == esnap.status.as_str()
+                && (cur_e.weight - esnap.weight).abs() <= 1e-9
+                && judge_eq
+                && cur_e.evidence == esnap.evidence
+                && cur_e.valid_from == esnap.valid_from
+                && cur_e.valid_until == esnap.valid_until
+                && cur_e.layer == esnap.layer
+                && cur_e.props == esnap.props;
+            if !edge_unchanged {
+                ops.push(BatchOp::UpdateEdge {
+                    edge_id: esnap.id.clone(),
+                    update: EdgeUpdate {
+                        status: Some(esnap.status),
+                        weight: Some(esnap.weight),
+                        judge_p: Some(esnap.judge_p),
+                        evidence: Some(esnap.evidence.clone()),
+                        valid_from: Some(esnap.valid_from.clone()),
+                        valid_until: Some(esnap.valid_until.clone()),
+                        layer: Some(esnap.layer.clone()),
+                        props: Some(PropsPatch::Replace(esnap.props.clone())),
+                    },
+                });
+            }
         } else {
             ops.push(BatchOp::AddEdge {
                 edge: Edge {
@@ -298,8 +383,18 @@ async fn apply_graph_bundle(
                     valid_from: esnap.valid_from.clone(),
                     valid_until: esnap.valid_until.clone(),
                     layer: esnap.layer.clone(),
+                    props: esnap.props.clone(),
                 },
             });
+            if esnap.judge_p.is_some() {
+                ops.push(BatchOp::UpdateEdge {
+                    edge_id: esnap.id.clone(),
+                    update: EdgeUpdate {
+                        judge_p: Some(esnap.judge_p),
+                        ..Default::default()
+                    },
+                });
+            }
         }
     }
     for opp_e in &opposite.edges {
@@ -311,6 +406,66 @@ async fn apply_graph_bundle(
                     reason: Some(reason.to_string()),
                 });
             }
+    }
+
+    // 4. Reconcile reversible `node_alias` links (unalias first to avoid 1-hop chain collisions, then re-alias).
+    let target_alias_map: HashMap<&str, &NodeAliasSnapshot> = target
+        .aliases
+        .iter()
+        .map(|a| (a.alias_id.as_str(), a))
+        .collect();
+    for opp_a in &opposite.aliases {
+        match target_alias_map.get(opp_a.alias_id.as_str()) {
+            None => {
+                ops.push(BatchOp::UnaliasNode {
+                    alias_id: opp_a.alias_id.clone(),
+                });
+            }
+            Some(ta) if ta.canonical_id != opp_a.canonical_id => {
+                ops.push(BatchOp::UnaliasNode {
+                    alias_id: opp_a.alias_id.clone(),
+                });
+            }
+            _ => {}
+        }
+    }
+    // Determine which node IDs will be active after Steps 1 & 2 so we never attempt
+    // to re-link a soft-deleted endpoint (e.g. if an endpoint was soft-deleted out-of-band).
+    let target_node_map: HashMap<&str, &NodeSnapshot> =
+        target.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let opposite_only_ids: HashSet<&str> = opposite
+        .nodes
+        .iter()
+        .map(|n| n.id.as_str())
+        .filter(|id| !target_node_ids.contains(id))
+        .collect();
+    let will_be_active = |id: &str| -> bool {
+        if opposite_only_ids.contains(id) {
+            return false;
+        }
+        if let Some(tsnap) = target_node_map.get(id) {
+            return tsnap.deleted_at.is_none();
+        }
+        current_nodes
+            .get(id)
+            .is_some_and(|cur| cur.deleted_at.is_none())
+    };
+
+    for ta in &target.aliases {
+        if !will_be_active(&ta.alias_id) || !will_be_active(&ta.canonical_id) {
+            extra_notes.push(format!(
+                "Skipped restoring node_alias {} -> {} because one endpoint is soft-deleted",
+                ta.alias_id, ta.canonical_id
+            ));
+            continue;
+        }
+        ops.push(BatchOp::AliasNode {
+            alias_id: ta.alias_id.clone(),
+            canonical_id: ta.canonical_id.clone(),
+            source_id: ta.source_id.clone(),
+            judge_p: ta.judge_p,
+            decision_id: ta.decision_id.clone(),
+        });
     }
 
     let mut report = store.apply_batch(ns, ops).await?;

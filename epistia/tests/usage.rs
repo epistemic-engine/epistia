@@ -17,7 +17,7 @@ async fn migration_v2_creates_usage_tables() {
     let raw = epistia::SqliteStore::open_in_memory().unwrap();
     let conn = raw.conn();
     let v: String = conn.query_row("SELECT value FROM meta WHERE key='schema_version'", [], |r| r.get(0)).unwrap();
-    assert_eq!(v, "9");
+    assert_eq!(v, "10");
     for t in [
         "node_usage",
         "action_memory",

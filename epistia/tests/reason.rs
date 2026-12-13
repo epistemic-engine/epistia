@@ -151,7 +151,7 @@ async fn p1_status_policy_per_edge() {
     assert_eq!(by_id["e-yes"].status, EdgeStatus::Confirmed);
     assert_eq!(by_id["e-no"].status, EdgeStatus::Rejected);
     // D39: below margin stays proposed — flagged, caller decides
-    assert_eq!(by_id["e-mid"].status, EdgeStatus::Proposed);
+    assert_eq!(by_id["e-mid"].status, EdgeStatus::Tentative);
     assert_eq!(by_id["e-mid"].answer.gate, Gate::BelowMargin);
     // judge_p recorded for all
     let mid = c.store().get_edge(c.namespace(), "e-mid").await.unwrap().unwrap();

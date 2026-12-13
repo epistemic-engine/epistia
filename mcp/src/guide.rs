@@ -9,9 +9,9 @@ use crate::state::McpState;
 
 /// Concise, high-signal system instructions returned during MCP `initialize`.
 pub const SERVER_INSTRUCTIONS: &str = "\
-Epistia is a single-file neuro-symbolic knowledge graph (SQLite + FTS5 + sqlite-vec) with \
-stackable overlay layers (`base`, `summaries`, custom layers), bi-temporal edges (`valid_from`/`valid_until`), \
-multi-source corroboration, structured node `props` (outside FTS5/embeddings), and a calibrated decision-model judge (Kev).
+Epistia is a single-file neuro-symbolic knowledge graph (Schema v10: SQLite + multilingual FTS5 `unicode61` + sqlite-vec, or PostgreSQL 17 + pgvector) with \
+stackable overlay layers (`base`, `summaries`, custom layers), full bi-temporality on nodes & edges (`valid_from`/`valid_until` via `as_of`, plus append-only `node_version`/`edge_history` via `known_at`), \
+explicit `tentative` edge status, multi-source corroboration, reversible `node_alias`, structured `node.props` & `edge.props` (outside FTS5/embeddings), and a calibrated decision-model judge.
 
 ## Epistemic Honesty (Non-Negotiable)
 - All epistemic tools report real probability, margin, and contradictions honestly — never fabricate certainty \
@@ -21,18 +21,18 @@ when evidence is split (e.g. 50/50), below_margin, `uncertain`, `conflicting`, `
 ## Tool-Selection Playbook
 1. **Session bootstrap (`epistia_briefing`)**: Start non-trivial sessions with ONE 0-LLM (<50 ms) call `epistia_briefing(task=..., cwd=..., compact=true)` to auto-match the project DB and pull relevant decisions, traps, open contradictions, deferred candidates, and the latest handoff.
 2. **Stateless multi-agent routing**: Every tool accepts optional per-call `db`, `namespace`, and `compact: true` (strips null/empty fields & telemetry to save 40–60% tokens) — prefer per-call `db`/`namespace` over mutating global workspace state when running parallel agents. Use `epistia_workspace(action='status'|'switch'|'resolve')` when needed.
-3. **Fast retrieval (`epistia_recall`)**: Use `mode='hybrid'` (default) for semantic+lexical lookup, `mode='ppr'` for multi-hop bridging entities across disconnected phrasing, and optional `as_of` / `layers`.
+3. **Fast retrieval (`epistia_recall`)**: Use `mode='hybrid'` (default) for semantic+lexical lookup, `mode='ppr'` for multi-hop bridging entities across disconnected phrasing, and optional `as_of` (valid time), `known_at` (transaction/system time), and `layers`.
 4. **Storing memory & ingesting files (`epistia_remember` / `epistia_ingest`)**:
-   - **Structured mode (`epistia_remember(nodes, edges)`)**: 0 extra LLM calls; semantic entity dedup, multi-source relation synonym corroboration, extended P4 contradiction checks (`same_pair` AND `same_src_rel`), and honest `related_existing_nodes`.
+   - **Structured mode (`epistia_remember(nodes, edges)`)**: 0 extra LLM calls; semantic entity dedup (using reversible `node_alias` across distinct sources), qualified `edge.props`, multi-source relation synonym corroboration, extended contradiction checks (`same_pair` AND `same_src_rel`), and honest `related_existing_nodes`.
    - **Free-text note mode (`epistia_remember(text=...)`)**: Pulls existing graph context + `reference_date`, extracts grounded entities & relations via LLM, deduplicates, corroborates, and verifies.
    - **Direct file/structured ingest (`epistia_ingest`)**: Ingest `.csv`/`.tsv`/`.json`/`.xml` (0 LLM calls via `ingest_structured`) or `.md`/`.txt` incrementally with optional 3-tier lazy triage (`triage_scope`) and MCP progress notifications.
-5. **Isolated session handoffs, scratchpads & Undo (`epistia_state`)**: Save/read session handoffs (`save_handoff`/`get_handoff`), store plans/docs in `app_documents`, inspect `audit_log`, run atomic `undo`/`redo`, or inspect/restore soft-deleted nodes (`trash_list`/`trash_restore`) without polluting graph search.
+5. **Isolated session handoffs, scratchpads, Undo & History (`epistia_state`)**: Save/read session handoffs (`save_handoff`/`get_handoff`), store plans/docs in `app_documents`, inspect `audit_log`, run atomic `undo`/`redo`, inspect/restore soft-deleted nodes (`trash_list`/`trash_restore`), or inspect append-only bi-temporal revisions (`node_history`/`edge_history`) without polluting graph search.
 6. **Verification & Reasoning — pick the right tool**:
-   - One atomic positive claim (no negations/quantifiers, D35) -> `epistia_check_claim`.
+   - One atomic positive claim (no negations or quantifiers) -> `epistia_check_claim`.
    - Singular / single-winner choice question -> `epistia_reason` (reports `top_answers` + `p_none`).
-   - **Evidence packs, plural lists, corpus-wide themes (`global_summary`), negations, universal/counterexample checks, traversal, invariants, or cross-layer conflicts** -> `epistia_ask` with a **direct structured `plan` JSON** (0 extra router-LLM hop!). Pass `surface_unmaterialized: true` (or opt-in `auto_materialize: true`) when using lazy materialization.
+   - **Evidence packs, plural lists, corpus-wide themes (`global_summary`), negations, universal/counterexample checks, traversal, `query_nodes`/`query_edges`, invariants, or cross-layer conflicts** -> `epistia_ask` with a **direct structured `plan` JSON** (0 extra router-LLM hop!). Pass `surface_unmaterialized: true` (or opt-in `auto_materialize: true`) when using lazy materialization.
 7. **Global Sensemaking & Overlay Layers (`epistia_layers`)**: Manage overlay layers (`list`/`upsert`/`delete`/`import`), build/refresh 2-level Louvain community summaries (`build_summaries`), or promote/materialize deferred base nodes (`promote`/`materialize`).
-8. **Lifecycle curation (`epistia_resolve`)**: Never delete history — use `supersede`, `resolve_contradiction`, `confirm_edge`/`reject_edge`, or `update_node` (`props`/`merge_props` = 0 embedder calls).
+8. **Lifecycle curation (`epistia_resolve`)**: Never delete history — use `supersede`, `resolve_contradiction`, `confirm_edge`/`reject_edge`, `update_node` (`props`/`merge_props` = 0 embedder calls), `update_edge` (RFC 7396 `edge.props` merge), or `alias_node`/`unalias_node` (reversible entity aliasing).
 9. **Visual inspector (`epistia_open_view`)**: Open Epistia Studio on localhost when the user wants to inspect the graph visually.
 
 ## Detailed Recipes (MCP Resources & Prompts)
@@ -40,17 +40,17 @@ Read these resources via `resources/read` whenever you need exact JSON schemas o
 - `epistia://guide` — Full architecture & tool decision matrix
 - `epistia://guide/ask-plans` — Copy-paste JSON cookbook for all 11 `epistia_ask` QueryPlans & AskStatus semantics
 - `epistia://guide/communities` — How to build, refresh, and query the 2-level Louvain `summaries` overlay layer
-- `epistia://guide/memory-workflow` — Structured vs free-text `epistia_remember`, dedup, `props`, and conflict resolution
+- `epistia://guide/memory-workflow` — Structured vs free-text `epistia_remember`, dedup, `props`, `node_alias`, and conflict resolution
 - `epistia://workspace/current` — Live active DB, namespace, providers, layers, and whether `summaries` is ready
 Reusable MCP Prompts (`prompts/list`): `briefing`, `record_adr`, `preflight_refactor`, `session_handoff`.";
 
 const GUIDE_OVERVIEW: &str = r#"# Epistia Operational Guide
 
 ## What Epistia Is
-Epistia is a domain-agnostic, persistent **neuro-symbolic knowledge graph** stored in a single SQLite file (Schema v8: FTS5 + `sqlite-vec` + JSON1). Unlike a plain RAG vector store, Epistia separates:
-1. **Verified Graph Structure (`node` + `edge`)**: Named entities/topics (`topic`), standalone findings (`claim`), sources (`document`), plus structured metadata (`node.props`, strictly outside FTS5 and embeddings so metadata never pollutes semantic recall).
-2. **Evidence & Provenance (`source`, `mention`, `edge_evidence`)**: Every edge can accumulate independent corroborating sources whose probabilities combine via damped log-odds (`source_count`, `judge_p`).
-3. **Bi-Temporal Validity (`valid_from`, `valid_until`)**: Edges track both system time (`created_at`) and real-world validity windows `[valid_from, valid_until)`. Pass `as_of: "YYYY-MM-DD"` to time-travel.
+Epistia is a domain-agnostic, persistent **neuro-symbolic knowledge graph** stored in a single SQLite file (Schema v10: multilingual FTS5 `unicode61 remove_diacritics 2` + `sqlite-vec` + JSON1, or PostgreSQL 17 + `pgvector`). Unlike a plain RAG vector store, Epistia separates:
+1. **Verified Graph Structure (`node` + `edge` + `node_alias`)**: Named entities/topics (`topic`), standalone findings (`claim`), sources (`document`), structured metadata (`node.props` & qualified `edge.props`, strictly outside FTS5 and embeddings so metadata never pollutes semantic recall), explicit edge lifecycle (`proposed` unjudged, `tentative` judged inside the uncertainty band, `confirmed`, `rejected`, `superseded`), and non-destructive reversible entity aliasing (`node_alias`).
+2. **Evidence & Provenance (`source`, `mention`, `edge_evidence`)**: Every edge can accumulate independent corroborating sources whose probabilities combine via positive-only damped log-odds (`source_count`, `judge_p`).
+3. **Full Bi-Temporality on Nodes & Edges (`as_of` × `known_at`)**: Both nodes and edges track real-world validity windows `[valid_from, valid_until)` (`as_of: "YYYY-MM-DD"`) AND append-only transaction/system history (`node_version`, `edge_history`, `edge.judged_at`, `edge.superseded_at`, alias `created_at`) so `known_at: "YYYY-MM-DDTHH:MM:SSZ"` reconstructs exactly what the system knew at that moment.
 4. **Stackable Overlay Layers (`layer`, `layer_meta`)**: Every node and edge belongs to an overlay layer (default `"base"`). Derived layers like `"summaries"` or custom domain layers can link directly into `"base"` nodes via cross-layer edges without mutating `"base"`.
 5. **Calibrated Judgement (Google `gemini-decision-1` / System One Jev / Open Kev on Ollama)**: Epistemic verification (`noul`, `choice` with explicit `none`, `score`) is performed by a calibrated single-forward-pass decision model (`0` output tokens — Google's `gemini-decision-1`, System One's Jev, or open-weights Kev running on Ollama) with auditable decision logs (`decision_id`) and explicit margins — completely separated from generative narration.
 
@@ -59,23 +59,24 @@ Epistia is a domain-agnostic, persistent **neuro-symbolic knowledge graph** stor
 | Goal | Best Tool | Key Arguments |
 |---|---|---|
 | Check active DB, namespaces, layers | `epistia_workspace` / `epistia://workspace/current` | `action: "status"` or `"switch"` |
-| Fast recall of known facts/entities | `epistia_recall` | `mode: "hybrid"` (or `"ppr"` for multi-hop bridges), `hops: 1..2`, optional `as_of`, `layers` |
-| Save structured knowledge (0 extra LLM) | `epistia_remember` | `nodes: [...]`, `edges: [...]`, `source_uri`, `source_text`, `verify: true` |
+| Fast recall of known facts/entities | `epistia_recall` | `mode: "hybrid"` (or `"ppr"` for multi-hop bridges), `hops: 1..2`, optional `as_of`, `known_at`, `layers` |
+| Save structured knowledge (0 extra LLM) | `epistia_remember` | `nodes: [...]`, `edges: [...]` (supports `edge.props`), `source_uri`, `source_text`, `verify: true` |
 | Save a free-text note/decision automatically | `epistia_remember` | `text: "..."`, `source_uri`, optional `reference_date` |
-| Verify ONE atomic positive claim | `epistia_check_claim` | `claim: "..."` (no negations/quantifiers — D35) |
-| Pick ONE best answer | `epistia_reason` | `query: "..."`, optional `kind: "topic"`, `as_of`, `layers` |
+| Verify ONE atomic positive claim | `epistia_check_claim` | `claim: "..."` (positive atomic claim, no negations/quantifiers), optional `as_of`, `known_at` |
+| Pick ONE best answer | `epistia_reason` | `query: "..."`, optional `kind: "topic"`, `as_of`, `known_at`, `layers` |
 | Find ALL matching items (plural!) | `epistia_ask` | `plan: {"kind":"list_matching", ...}` |
 | Corpus-wide themes / high-level overview | `epistia_ask` | `plan: {"kind":"global_summary", ...}` (uses `summaries` layer) |
-| Verify negation / "all X" / "no X" / SQL stats | `epistia_ask` | `plan: {"kind":"negated_claim"|"universal_check"|"counterexample_search"|"symbolic_check", ...}` |
+| Verify negation / "all X" / "no X" / SQL stats | `epistia_ask` | `plan: {"kind":"negated_claim"|"universal_check"|"counterexample_search"|"symbolic_check", ...}` (incl. `query_nodes`, `query_edges`) |
 | Build or refresh community summaries | `epistia_layers` | `action: "build_summaries"` (incremental via SHA-256) |
-| Replace outdated fact / resolve conflict / update props | `epistia_resolve` | `action: "supersede"|"resolve_contradiction"|"update_node"` |
+| Replace outdated fact / update props / alias | `epistia_resolve` | `action: "supersede"|"resolve_contradiction"|"update_node"|"update_edge"|"alias_node"|"unalias_node"` |
+| Inspect bi-temporal revision history / Undo | `epistia_state` | `action: "node_history"|"edge_history"|"undo"|"redo"|"audit_log"` |
 | Explain WHY a result is uncertain/conflicting | `epistia_explain_uncertainty` | `decision_id` \| `edge_id` \| `node_id`, optional `motivate: true` |
 | Visually inspect graph | `epistia_open_view` | `action: "open"` -> returns localhost Epistia Studio URL |
 "#;
 
 const GUIDE_ASK_PLANS: &str = r#"# `epistia_ask` Direct QueryPlan Cookbook
 
-**Best practice for AI models:** Pass a structured `plan` JSON directly to `epistia_ask` instead of free-text `question`. This executes deterministically on Epistia + Kev with **ZERO extra router-LLM hop**, lower latency, and predictable schema. Every plan also accepts top-level `as_of: "YYYY-MM-DD"`, `layers: ["base", ...]`, and `margin`.
+**Best practice for AI models:** Pass a structured `plan` JSON directly to `epistia_ask` instead of free-text `question`. This executes deterministically on Epistia + Judge with **ZERO extra router-LLM hop**, lower latency, and predictable schema. Every plan also accepts top-level `as_of: "YYYY-MM-DD"` (valid time), `known_at: "YYYY-MM-DDTHH:MM:SSZ"` (transaction/system time), `layers: ["base", ...]`, and `margin`.
 
 ## 1. `list_matching` — Plural / Multi-Answer Queries
 Use whenever a question can have **multiple valid answers** ("which systems use X?", "list all services on Mimir", "which benchmarks test Y?"). Do NOT use `epistia_reason` (which picks only 1 winner).
@@ -91,7 +92,7 @@ Use whenever a question can have **multiple valid answers** ("which systems use 
   }
 }
 ```
-- `predicate_template` MUST contain `{subject}` and be an **atomic positive** statement (D35: no `not`/`never`/`all`).
+- `predicate_template` MUST contain `{subject}` and be an **atomic positive** statement (no `not`/`never`/`all`).
 - `max_hops: 2` enables judge-guided multi-hop beam expansion so indirect neighbors are found too.
 
 ## 2. `global_summary` — Corpus-Wide Themes & High-Level Sensemaking
@@ -169,7 +170,7 @@ Never send a negated string to `epistia_check_claim`. Pass the **positive** core
 ```
 
 ## 8. `symbolic_check` — Exact Full-Graph Deterministic SQL & Traversal (0 LLM)
-Supports `shared_targets`, `relation_counts`, `missing_relation`, `query_nodes`, `traverse`, and `check_invariants`:
+Supports `shared_targets`, `relation_counts`, `missing_relation`, `query_nodes`, `query_edges`, `traverse`, and `check_invariants`:
 ```json
 {
   "plan": {
@@ -282,7 +283,7 @@ Epistia solves this cleanly with **Verified Hierarchical Global Sensemaking** on
 2. **SHA-256 Fingerprint Incremental Refresh:**
    - Every community carries a deterministic content fingerprint (`slug = sum-l{level}-{fp}`).
    - Re-running `build_summaries` skips unchanged communities in milliseconds (**0 LLM calls, 0 Kev calls**) and only regenerates changed or new clusters.
-3. **Kev Build-Time Faithfulness Gate (P1):**
+3. **Judge Build-Time Faithfulness Gate:**
    - Every generated summary sentence is verified by Kev against the community's verified triples.
    - Unsupported sentences (`< 0.50`) are automatically pruned; `node.confidence` stores the calibrated weak-link faithfulness score.
 4. **Isolation from Entity Recall:**
@@ -347,7 +348,7 @@ Best when you (the calling agent) already know the exact entities, relations, an
 What happens automatically under the hood:
 1. **Two-stage semantic entity dedup** (`semantic_dedup: true` by default): exact match -> deterministic semantic tiers (with version/variant/acronym guards) -> batched Kev borderline entity verification (`0.78..0.88` when `verify: true`).
 2. **Multi-source relation synonym corroboration**: repeated facts from independent sources strengthen `judge_p` and `source_count` instead of creating duplicate edges.
-3. **Extended P4 contradiction radar (`same_pair` + `same_src_rel`)**: detects BOTH direct conflicts on `(src, dst)` AND replacement conflicts like `Kev --[runs_on]--> MacMini` vs `Kev --[runs_on]--> LlamaBox`! Conflicts are recorded honestly in `contradictions` and **never silently overwritten**.
+3. **Extended contradiction radar (`same_pair` + `same_src_rel`)**: detects BOTH direct conflicts on `(src, dst)` AND replacement conflicts like `Kev --[runs_on]--> MacMini` vs `Kev --[runs_on]--> LlamaBox`! Conflicts are recorded honestly in `contradictions` and **never silently overwritten**.
 4. **Honest `related_existing_nodes`**: newly created nodes report their top nearby existing nodes (`cosine >= 0.72`) so you can spot missed links — Epistia never invents speculative `related_to` cosine edges.
 
 ### Mode 2: Free-Text Note (`text`) — Automatic Graph Extraction
@@ -360,11 +361,11 @@ Best when you have a raw decision, meeting note, or update in natural language a
   "verify": true
 }
 ```
-- Pulls 3-track existing graph context (known labels, known relation labels/tags, 1-hop confirmed edges) BEFORE extracting, anchors relative dates via `reference_date`, deduplicates, corroborates, runs P1 + extended P4, and optionally links `variant_of`/`alias_of` nodes.
+- Pulls 3-track existing graph context (known labels, known relation labels/tags, 1-hop confirmed edges) BEFORE extracting, anchors relative dates via `reference_date`, deduplicates, corroborates, runs edge entailment + extended contradiction checks, and optionally links `variant_of`/`alias_of` nodes.
 
-## Structured Metadata (`node.props`) & Zero-Reembed Updates
+## Structured Metadata (`node.props` & `edge.props`), Reversible `node_alias`, & Zero-Reembed Updates
 - Keep `node.body` 100% clean human prose (used by FTS5 & embeddings).
-- Put structured status flags, dates, IDs, or tables in `node.props` (JSON object `{...}` — strictly outside FTS5 & embeddings).
+- Put structured status flags, dates, IDs, or tables in `node.props` and edge qualifiers (dataset, metric, condition, scope) in `edge.props` (JSON objects `{...}` — strictly outside FTS5 & embeddings).
 - Update metadata without triggering re-embedding via `epistia_resolve`:
   ```json
   {
@@ -373,10 +374,13 @@ Best when you have a raw decision, meeting note, or update in natural language a
     "merge_props": {"status": "active", "old_key": null}
   }
   ```
+- Update edge qualifiers via `epistia_resolve(action="update_edge", edge_id=..., merge_props={...})`.
+- Cross-document entity dedup uses reversible `node_alias` links (preserving each source's own mentions and edges); manage manually via `epistia_resolve(action="alias_node"|"unalias_node", ...)`.
 
 ## Resolving Updates & Contradictions Cleanly
-- When a user explicitly replaces an older fact: call `epistia_resolve(action="supersede", old_edge_id=..., new_edge_id=..., reason=...)` (or pass inline `replacement` with `valid_from`) — preserves full `as_of` history!
+- When a user explicitly replaces an older fact: call `epistia_resolve(action="supersede", old_edge_id=..., new_edge_id=..., reason=...)` (or pass inline `replacement` with `valid_from`) — preserves full bi-temporal `as_of` & `known_at` history!
 - When an **unexpected** contradiction appears in `contradictions`: report it to the user first, then call `epistia_resolve(action="resolve_contradiction", contradiction_id=..., winner_edge_id=...)` once confirmed.
+- Inspect full append-only revision history anytime via `epistia_state(action="node_history"|"edge_history", ...)`.
 "#;
 
 /// Static + dynamic MCP resource descriptors returned by `resources/list`.

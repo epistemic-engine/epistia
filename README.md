@@ -4,11 +4,13 @@
 [![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090814.svg)](https://doi.org/10.5281/zenodo.25090814)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 
-**Epistia** is a local-first **epistemic knowledge graph and application-state engine** written in Rust.
+**Epistia** is a local-first **verified-claim knowledge graph and application-state engine** written in Rust.
 
-Unlike standard vector RAG (text chunks in a vector database) or standalone graph databases (like Neo4j), Epistia stores structured facts, exact source citations, validity dates, and isolated application state in **one portable SQLite file** — with an optional drop-in **PostgreSQL 17 + `pgvector`** backend when you need a multi-user server.
+> **About this project:** Epistia is a personal project I built as a reusable foundation for my own AI applications — including the built-in **MCP server** for long-term agent memory, legal/policy and document analysis tools, and custom domain apps. It is open-source (Apache-2.0) and shared in case others find the engine, architecture, or ideas useful, while keeping in mind that it is maintained by one person and continues to evolve around real projects.
 
-Most importantly, Epistia is built to **say "I'm not sure" instead of hallucinating**: it separates *verification* from *text generation*, tracks conflicting evidence openly, and lets you trace every answer back to its exact source passages.
+Rather than trying to be a general-purpose consumer chat memory or a drop-in GraphRAG replacement, Epistia is designed as a **structured layer for verified claims**: every assertion can carry an explicit status, exact source character spans, a verification probability, an auditable decision record, two time axes, and overlay layer isolation — all in **one portable SQLite file** (or an optional **PostgreSQL 17 + `pgvector`** server).
+
+Most importantly, Epistia is built to **say "I'm not sure" instead of hallucinating**: it separates *verification* from *text generation*, distinguishes *"not proven in the graph"* from *"explicitly refuted"*, and tracks conflicting sources openly instead of silently overwriting them.
 
 ---
 
@@ -54,16 +56,18 @@ Explore multi-layer graphs, time-travel snapshots, source citations, isolated Ap
 
 ## What Makes Epistia Different
 
-### 1. Judgement Separated from Narration (*Epistēmē* vs. *Doxa*)
-In Epistia, a generative LLM may *propose* entities, draft summaries, or translate a user's question into a query — but it is **never** the source of truth. Verification is performed exclusively by a calibrated, single-forward-pass **decision model** (`0` generated output tokens) — **Google's `gemini-decision-1`** (free tier via Google AI Studio), **System One's Jev** (OpenRouter), or an open-weights local alternative such as **Kev** (from HuggingFace, running on local **Ollama**). It scores claims against verbatim source text, always includes an explicit `"none of the above"` option, enforces a confidence margin gate, and logs every decision with its probability and input snapshot so any verdict can be audited and replayed later.
+### 1. Verification Separated from Text Generation
+In Epistia, a generative LLM may *propose* entities, draft summaries, or translate a user's question into a query — but it is **never** the source of truth. Verification is performed by a separate, calibrated single-forward-pass **decision model** (`0` generated output tokens) — **Google's `gemini-decision-1`** (free tier via Google AI Studio), **System One's Jev** (OpenRouter), or an open-weights local alternative such as **Kev** (from HuggingFace, running on local **Ollama**). It scores claims against verbatim source text, always includes an explicit `"none of the above"` option, enforces a confidence margin gate, and logs every decision with its probability and input snapshot so any verdict can be audited and replayed later.
+
+> **Important nuance:** In Epistia, `confirmed` means **supported by the cited source text** — not automatically *objectively true*. A flawed document can still entail a claim; source authority is modeled explicitly by separating authoritative documents (e.g., a `readonly` statutory or reference layer) from commentary or draft overlay layers.
 
 ### 2. Honest Uncertainty & Open-World Semantics
 If the graph contains no evidence that *"Server A runs Redis"*, that does **not** prove Server A doesn't run Redis — it only means the graph doesn't know. Epistia distinguishes clearly between:
-- **`confident` / `supported`** — backed by verified evidence above the confidence margin
-- **`refuted` / `counterexample_found`** — directly contradicted by verified evidence
+- **`confident` / `supported`** — supported by cited evidence above the confidence margin
+- **`refuted` / `counterexample_found`** — directly contradicted by cited evidence
 - **`open_world_unproven` / `no_evidence` / `none_relevant`** — not proven in the known graph
 - **`uncertain`** — evidence is too weak or split too closely between candidates
-- **`conflicting`** — two verified sources actively contradict each other
+- **`conflicting`** — two cited sources actively contradict each other
 
 Tentative (borderline) edges participate with reduced weight during graph traversal and automatically cap the certainty of any conclusion that depends on them.
 
@@ -75,21 +79,39 @@ Every node and edge belongs to a named **layer** (default: `base`). You can stac
 
 Because layer filtering is enforced directly at the SQL query level, you can also guarantee strict **information barriers** — for example, a *"four-eyes"* validation workflow where an independent reviewer or test-generation agent can read source documents and domain specs while being physically unable to see the implementation or rules layer.
 
-### 5. Bi-Temporal Truth & Incremental Document Updates
-Facts track both **when they were recorded** and **when they were true in the real world** (`[valid_from, valid_until)`).
-- Ask `as_of: "2024-06-01"` to inspect the exact state of knowledge on that date.
+### 5. Full Bi-Temporal Truth (`as_of` × `known_at`) & Incremental Document Updates
+Both nodes and edges track two independent time axes: **real-world validity** (`[valid_from, valid_until)` via `as_of`) and **append-only transaction/system history** (`node_version` & `edge_history` via `known_at`).
+- Ask `as_of: "2024-06-01"` to inspect what we *currently* know was true on that date (including retroactively entered facts), or add `known_at: "2024-06-01T12:00:00Z"` to reconstruct exactly what the system knew *at that moment*.
 - When updating a document (`v1 → v2`), Epistia diffs sections by heading: unchanged sections are skipped (**zero LLM calls**), removed or altered facts are closed with a `valid_until` timestamp (`superseded`) instead of deleted, and new facts take effect cleanly from the new effective date.
 
-### 6. Knowledge Graph + Isolated App State in One Engine (SQLite or PostgreSQL)
-- **Zero-config local mode:** One portable `.db` file bundling SQLite + FTS5 full-text search + `sqlite-vec` vector search + a traveling `<name>.db.yaml` provider config.
-- **Multi-user server mode (`--features postgres`):** Drop-in **PostgreSQL 17 + `pgvector`** backend implementing the exact same `GraphStore` and `AppStore` traits (native `tsvector` + GIN, `pgvector` HNSW, `JSONB` property queries).
-- **Clean structured metadata (`node.props`):** Store IDs, statuses, dates, and domain attributes in `node.props` strictly outside the prose `body`, full-text index, and embeddings — updating metadata triggers **zero embedder calls**.
-- **Built-in application backbone (`epistia::app`):** Structured app documents, persistent AI chat threads, first-class soft-delete/Trash, atomic multi-op batches (`apply_batch`), and an audit log with transactional **Undo/Redo** — completely isolated from graph recall and reasoning.
+### 6. Knowledge Graph + Isolated App State in One Engine (Schema v10 — SQLite or PostgreSQL)
+- **Zero-config local mode:** One portable `.db` file bundling SQLite + multilingual FTS5 (`unicode61 remove_diacritics 2`) + `sqlite-vec` vector search + a traveling `<name>.db.yaml` provider config.
+- **Multi-user server mode (`--features postgres`):** Drop-in **PostgreSQL 17 + `pgvector`** backend implementing the exact same `GraphStore` and `AppStore` traits (native `tsvector` + GIN, `pgvector` HNSW, `JSONB` property queries, full Schema v10 parity).
+- **Clean structured metadata (`node.props` & qualified `edge.props`):** Store IDs, statuses, dates, and edge qualifiers (dataset, metric, scope) strictly outside the prose `body`, full-text index, and embeddings — updating metadata triggers **zero embedder calls**.
+- **Reversible entity aliasing (`node_alias`):** Cross-document deduplication links source-specific nodes to a canonical node without rewriting raw edges, so any merge can be reversed cleanly via `unalias_node`.
+- **Built-in application backbone (`epistia::app`):** Structured app documents, persistent AI chat threads, first-class soft-delete/Trash, atomic multi-op batches (`apply_batch`), and an append-only audit log with transactional **Undo/Redo** — completely isolated from graph recall and reasoning.
 
-### 7. Neuro-Symbolic Querying & Verified Global Summaries (Offline-Safe)
-`epistia-ask` combines hybrid search (BM25 + vector cosine), multi-hop graph walks, Personalized PageRank, exact SQL checks (counts, shared targets, missing relations, structured property filters), counterexample searches, and hierarchical **Louvain community summaries** verified sentence-by-sentence by the judge.
+### 7. Structured, Graph & Summary Querying (Offline-Safe)
+`epistia-ask` combines hybrid search (BM25 + vector cosine), multi-hop graph walks, Personalized PageRank, exact SQL checks (counts, shared targets, missing relations, structured property filters, and lightweight graph completeness invariants), counterexample searches, and hierarchical **Louvain community summaries** verified sentence-by-sentence by the judge.
 
 And if you run **completely offline** without an LLM, embedder, or judge, Epistia still works cleanly as a fast local knowledge graph, full-text search, traversal, and SQL engine.
+
+---
+
+## Where Epistia Fits Best (and Honest Trade-Offs)
+
+Epistia is strongest in domains where **being confidently wrong is costly** and **traceability matters**:
+- **Legal, regulatory, and policy analysis** (separating authoritative statutes in a `readonly` base layer from interpretations, rules, and impact trails)
+- **Compliance and audit workflows** (exact quote spans, replayable judge decisions, and full bi-temporal history)
+- **Technical and scientific literature synthesis** (surfacing conflicting findings and scope nuances rather than averaging them away)
+- **Operational agent memory via MCP** (where *"I don't know"* and *"these two notes conflict"* are far more useful than a confident guess)
+
+**Honest limitations to keep in mind:**
+- **Not a consumer chat-memory benchmark chase:** For casual conversational chat memory, simpler tools like Mem0 or Zep prioritize speed and low ceremony. Epistia trades some simplicity for strict provenance, explicit abstention, and auditability.
+- **Verification cannot fix missed extraction or retrieval:** Epistia prevents false certainty on what it retrieves, but recall quality still depends on good document ingestion and search.
+- **Domain calibration matters:** Default thresholds (`margin = 0.20`, `alpha = 0.70`) are sensible engineering defaults, not universal guarantees — measure calibration on a small domain sample when deploying to specialized corpora (such as legislation).
+- **Small decision-model ecosystem:** Calibrated single-pass verification currently relies on a narrow class of models (`gemini-decision-1`, System One Jev, local Kev on Ollama). Without a judge configured, Epistia still runs cleanly as a deterministic bi-temporal knowledge graph and SQL/FTS5 store.
+- **Flexible relations over formal OWL:** Relations are free-text nodes with synonym clustering and deterministic `check_invariants` rules rather than a formal RDF/OWL ontology reasoner.
 
 ---
 
@@ -117,8 +139,8 @@ flowchart LR
     E1 -. "mentioned_in [chars 142..210]" .-> S1
 ```
 
-1. **Nodes** (`UUIDv7` + optional unique `slug` + prose `body` + structured `props` JSON): represent topics, claims, documents, or custom domain types — plus first-class `relation` nodes that define what an edge type means.
-2. **Edges** (probabilistic & bi-temporal): connect any two nodes via a `relation` node, carrying a lifecycle status (`proposed`, `confirmed`, `rejected`, `superseded`), validity window (`valid_from` / `valid_until`), and per-source evidence rows (`edge_evidence`).
+1. **Nodes** (`UUIDv7` + optional unique `slug` + prose `body` + structured `props` JSON + bi-temporal `valid_from`/`valid_until` & `node_version` history): represent topics, claims, documents, or custom domain types — plus first-class `relation` nodes and reversible `node_alias` links.
+2. **Edges** (probabilistic, qualified & bi-temporal): connect any two nodes via a `relation` node, carrying structured `edge.props`, a 5-state lifecycle status (`proposed`, `tentative`, `confirmed`, `rejected`, `superseded`), validity window (`valid_from` / `valid_until`), append-only `edge_history`, and per-source evidence rows (`edge_evidence`).
 3. **Layers**: partition nodes and edges into stackable planes (`base`, `summaries`, or any custom layers) with optional `readonly` protection and SQL-level visibility scoping.
 4. **Sources & Decisions**: store raw document provenance (`source` + character-offset `mention` spans) and replayable judge records (`decision`) so every score can be explained on demand.
 5. **App State (`epistia::app`)**: stores application documents, chat threads, and atomic Undo/Redo audit snapshots in separate `app_*` tables inside the same database.

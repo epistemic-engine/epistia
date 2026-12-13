@@ -10,16 +10,20 @@ use uuid::Uuid;
 use crate::corroboration::{classify_edge_status, combine_corroboration_p};
 use crate::error::{Error, Result};
 use crate::model::{
-    normalize_layer_name, ContradictionDetail, ContradictionEdgeSummary, Edge, EdgeEvidenceInput,
-    EdgeEvidenceRow, EdgeRow, EdgeStatus, ExistingEdgeMatch, Node, NodeMention, NodeSummary,
+    matches_prop_filters, normalize_layer_name, validate_props_object, ContradictionDetail,
+    ContradictionEdgeSummary, Edge, EdgeEvidenceInput, EdgeEvidenceRow, EdgeFilter, EdgeHistoryRow,
+    EdgeRow, EdgeStatus, EdgeUpdate, ExistingEdgeMatch, Node, NodeMention, NodeSummary, PropsPatch,
     RelationAliasRow, RelationInverseRow, RelationTag, ResolvedEdgeRow, SourceSpan,
-    TaggedRelationMember,
+    TaggedRelationMember, DEFAULT_LAYER,
 };
-use crate::temporal::{normalize_optional_timestamp, normalize_timestamp, now_utc_iso};
+use crate::temporal::{
+    is_valid_at, next_monotonic_utc, normalize_optional_timestamp, normalize_timestamp, now_utc_iso,
+};
 
+use super::nodes::{append_pg_prop_filters, PgParam};
 use super::{
-    edge_from_row, node_from_row, normalize_label, pg_err, resolved_edge_from_row, sha256_hex,
-    PostgresStore,
+    edge_from_row, node_from_row, normalize_label, pg_err, resolved_edge_from_row,
+    rfc7396_merge_patch, sha256_hex, PostgresStore,
 };
 
 const RESOLVED_EDGE_SELECT: &str = "
@@ -28,7 +32,7 @@ const RESOLVED_EDGE_SELECT: &str = "
            nd.label, nd.kind, nd.body,
            e.rel_id, r.label, r.body,
            e.weight, e.judge_p, e.status, e.created_at, e.evidence,
-           e.valid_from, e.valid_until, e.layer
+           e.valid_from, e.valid_until, e.layer, e.props
     FROM edge_resolved e
     JOIN node ns ON ns.id = e.src
     JOIN node nd ON nd.id = e.dst
@@ -56,6 +60,288 @@ fn clamp_char_boundary_up(s: &str, mut idx: usize) -> usize {
         idx += 1;
     }
     idx
+}
+
+/// Append-only snapshot of an edge's current head row into `edge_history` before mutating it.
+/// Works on both `tokio_postgres::Client` and `tokio_postgres::Transaction`.
+pub(crate) async fn archive_edge_history_pg<C: deadpool_postgres::GenericClient>(
+    client: &C,
+    namespace: &str,
+    edge_id: &str,
+) -> Result<Option<String>> {
+    let row = client
+        .query_opt(
+            "SELECT weight, judge_p, status, evidence, valid_from, valid_until, layer, props, judged_at, superseded_at, created_at
+             FROM edge WHERE id = $1 AND namespace = $2",
+            &[&edge_id, &namespace],
+        )
+        .await
+        .map_err(pg_err)?;
+    let Some(r) = row else {
+        return Ok(None);
+    };
+    let weight: f64 = r.get(0);
+    let judge_p: Option<f64> = r.get(1);
+    let status: String = r.get(2);
+    let evidence: Option<String> = r.get(3);
+    let valid_from: Option<String> = r.get(4);
+    let valid_until: Option<String> = r.get(5);
+    let layer: String = r.get(6);
+    let props: Option<Value> = r.get(7);
+    let judged_at: Option<String> = r.get(8);
+    let superseded_at: Option<String> = r.get(9);
+    let created_at: String = r.get(10);
+
+    let meta = client
+        .query_one(
+            "SELECT COALESCE(MAX(version_num), 0) + 1, MAX(tx_until) FROM edge_history WHERE edge_id = $1",
+            &[&edge_id],
+        )
+        .await
+        .map_err(pg_err)?;
+    let next_ver: i64 = meta.get(0);
+    let last_until: Option<String> = meta.get(1);
+    let tx_from = last_until.unwrap_or(created_at);
+    let new_ts = next_monotonic_utc(&tx_from);
+    let hist_id = Uuid::now_v7().to_string();
+    client
+        .execute(
+            "INSERT INTO edge_history(
+               id, edge_id, namespace, version_num, weight, judge_p, status, evidence,
+               valid_from, valid_until, layer, props, judged_at, superseded_at, tx_from, tx_until
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+            &[
+                &hist_id,
+                &edge_id,
+                &namespace,
+                &next_ver,
+                &weight,
+                &judge_p,
+                &status,
+                &evidence,
+                &valid_from,
+                &valid_until,
+                &layer,
+                &props,
+                &judged_at,
+                &superseded_at,
+                &tx_from,
+                &new_ts,
+            ],
+        )
+        .await
+        .map_err(pg_err)?;
+    Ok(Some(new_ts))
+}
+
+pub(crate) struct PgReconstructedEdge {
+    pub id: String,
+    pub src: String,
+    pub dst: String,
+    pub rel_id: String,
+    pub weight: f64,
+    pub judge_p: Option<f64>,
+    pub status: String,
+    pub evidence: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_until: Option<String>,
+    pub layer: String,
+    pub props: Option<Value>,
+    pub created_at: String,
+    pub alias_induced_self_loop: bool,
+    pub source_count: usize,
+}
+
+pub(crate) async fn pg_reconstruct_edges_at(
+    client: &tokio_postgres::Client,
+    namespace: &str,
+    t_tx: &str,
+) -> Result<Vec<PgReconstructedEdge>> {
+    let rows = client
+        .query(
+            "SELECT e.id,
+                    COALESCE(sa.canonical_id, e.src) AS src,
+                    COALESCE(da.canonical_id, e.dst) AS dst,
+                    COALESCE(ra.canonical_id, e.rel_id) AS rel_id,
+                    COALESCE(eh.weight, e.weight) AS weight,
+                    CASE WHEN eh.id IS NOT NULL THEN eh.judge_p
+                         WHEN e.judged_at IS NOT NULL AND e.judged_at > $2 THEN NULL
+                         ELSE e.judge_p END AS judge_p,
+                    CASE WHEN eh.id IS NOT NULL THEN eh.status
+                         WHEN e.judged_at IS NOT NULL AND e.judged_at > $2 THEN 'proposed'
+                         WHEN e.status = 'superseded' AND e.superseded_at IS NOT NULL AND e.superseded_at > $2 THEN 'confirmed'
+                         ELSE e.status END AS status,
+                    CASE WHEN eh.id IS NOT NULL THEN eh.evidence ELSE e.evidence END AS evidence,
+                    CASE WHEN eh.id IS NOT NULL THEN eh.valid_from ELSE e.valid_from END AS valid_from,
+                    CASE WHEN eh.id IS NOT NULL THEN eh.valid_until ELSE e.valid_until END AS valid_until,
+                    COALESCE(eh.layer, e.layer) AS layer,
+                    CASE WHEN eh.id IS NOT NULL THEN eh.props ELSE e.props END AS props,
+                    e.created_at,
+                    e.src AS raw_src,
+                    e.dst AS raw_dst,
+                    (SELECT COUNT(*) FROM edge_evidence ee WHERE ee.edge_id = e.id AND ee.created_at <= $2) AS src_cnt
+             FROM edge e
+             LEFT JOIN node_alias sa ON sa.alias_id = e.src AND sa.created_at <= $2
+             LEFT JOIN node_alias da ON da.alias_id = e.dst AND da.created_at <= $2
+             LEFT JOIN relation_alias ra ON ra.alias_id = e.rel_id AND ra.created_at <= $2
+             LEFT JOIN edge_history eh ON eh.edge_id = e.id AND eh.tx_from <= $2 AND eh.tx_until > $2
+             WHERE e.namespace = $1 AND e.created_at <= $2",
+            &[&namespace, &t_tx],
+        )
+        .await
+        .map_err(pg_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let src: String = r.get(1);
+            let dst: String = r.get(2);
+            let raw_src: String = r.get(13);
+            let raw_dst: String = r.get(14);
+            PgReconstructedEdge {
+                id: r.get(0),
+                src,
+                dst,
+                rel_id: r.get(3),
+                weight: r.get(4),
+                judge_p: r.get(5),
+                status: r.get(6),
+                evidence: r.get(7),
+                valid_from: r.get(8),
+                valid_until: r.get(9),
+                layer: r.get(10),
+                props: r.get(11),
+                created_at: r.get(12),
+                alias_induced_self_loop: raw_src != raw_dst,
+                source_count: r.get::<_, i64>(15).max(0) as usize,
+            }
+        })
+        .filter(|e| !(e.src == e.dst && e.alias_induced_self_loop))
+        .collect())
+}
+
+pub(crate) async fn update_edge_tx(
+    tx: &deadpool_postgres::Transaction<'_>,
+    namespace: &str,
+    edge_id: &str,
+    u: &EdgeUpdate,
+) -> Result<bool> {
+    let row = tx
+        .query_opt(
+            "SELECT status, weight, judge_p, evidence, valid_from, valid_until, layer, props, judged_at, superseded_at
+             FROM edge WHERE id = $1 AND namespace = $2",
+            &[&edge_id, &namespace],
+        )
+        .await
+        .map_err(pg_err)?;
+    let Some(r) = row else {
+        return Ok(false);
+    };
+    let cur_status: String = r.get(0);
+    let cur_weight: f64 = r.get(1);
+    let cur_judge_p: Option<f64> = r.get(2);
+    let cur_evidence: Option<String> = r.get(3);
+    let cur_vf: Option<String> = r.get(4);
+    let cur_vu: Option<String> = r.get(5);
+    let cur_layer: String = r.get(6);
+    super::nodes::check_layer_writable_pg(&**tx, namespace, &cur_layer).await?;
+    let cur_props: Option<Value> = r.get(7);
+    let cur_judged_at: Option<String> = r.get(8);
+    let cur_superseded_at: Option<String> = r.get(9);
+
+    let new_status = u
+        .status
+        .map(|s| s.as_str().to_string())
+        .unwrap_or(cur_status);
+    let new_weight = u.weight.unwrap_or(cur_weight);
+    let new_judge_p = match u.judge_p {
+        Some(v) => v,
+        None => cur_judge_p,
+    };
+    let new_evidence = match &u.evidence {
+        Some(v) => v.clone(),
+        None => cur_evidence,
+    };
+    let new_vf = match &u.valid_from {
+        Some(v) => normalize_optional_timestamp(v.as_deref())?,
+        None => cur_vf,
+    };
+    let new_vu = match &u.valid_until {
+        Some(v) => normalize_optional_timestamp(v.as_deref())?,
+        None => cur_vu,
+    };
+    if let (Some(a), Some(b)) = (&new_vf, &new_vu) {
+        if a >= b {
+            return Err(Error::Other(format!(
+                "edge valid_from ({a}) must be strictly earlier than valid_until ({b})"
+            )));
+        }
+    }
+    let new_layer = match &u.layer {
+        Some(l) if !l.trim().is_empty() => {
+            let nl = normalize_layer_name(l)?;
+            super::nodes::check_layer_writable_pg(&**tx, namespace, &nl).await?;
+            nl
+        }
+        Some(_) => {
+            super::nodes::check_layer_writable_pg(&**tx, namespace, DEFAULT_LAYER).await?;
+            DEFAULT_LAYER.to_string()
+        }
+        None => cur_layer,
+    };
+    let new_props = match &u.props {
+        None => cur_props,
+        Some(PropsPatch::Replace(opt)) => {
+            if let Some(v) = opt {
+                validate_props_object(v)?;
+            }
+            opt.clone()
+        }
+        Some(PropsPatch::Merge(patch)) => {
+            validate_props_object(patch)?;
+            let mut base = cur_props.unwrap_or_else(|| json!({}));
+            rfc7396_merge_patch(&mut base, patch.clone());
+            Some(base)
+        }
+    };
+
+    let new_ts = archive_edge_history_pg(tx, namespace, edge_id)
+        .await?
+        .unwrap_or_else(now_utc_iso);
+    let new_judged_at = match u.judge_p {
+        Some(Some(_)) => Some(new_ts.clone()),
+        Some(None) => None,
+        None => cur_judged_at,
+    };
+    let new_superseded_at = match u.status {
+        Some(EdgeStatus::Superseded) => Some(new_ts),
+        Some(_) => None,
+        None => cur_superseded_at,
+    };
+
+    tx.execute(
+        "UPDATE edge
+         SET status = $1, weight = $2, judge_p = $3, evidence = $4,
+             valid_from = $5, valid_until = $6, layer = $7, props = $8,
+             judged_at = $9, superseded_at = $10
+         WHERE id = $11 AND namespace = $12",
+        &[
+            &new_status,
+            &new_weight,
+            &new_judge_p,
+            &new_evidence,
+            &new_vf,
+            &new_vu,
+            &new_layer,
+            &new_props,
+            &new_judged_at,
+            &new_superseded_at,
+            &edge_id,
+            &namespace,
+        ],
+    )
+    .await
+    .map_err(pg_err)?;
+    Ok(true)
 }
 
 impl PostgresStore {
@@ -156,6 +442,7 @@ impl PostgresStore {
         }
         let lay = normalize_layer_name(layer)?;
         let client = self.client().await?;
+        super::nodes::check_layer_writable_pg(&**client, namespace, &lay).await?;
         let n = client
             .execute(
                 "INSERT INTO edge_evidence(edge_id, source_id, section, quote, note, judge_p, decision_id, created_at, judged_at)
@@ -277,22 +564,25 @@ impl PostgresStore {
                     let ev_raw: Option<String> = r.get(1);
                     let vu: Option<String> = r.get(2);
                     if st != "superseded" && !has_human_review_stamp(ev_raw.as_deref()) {
+                        let new_ts = archive_edge_history_pg(&client, namespace, &eid)
+                            .await?
+                            .unwrap_or_else(now_utc_iso);
                         let mut obj = ev_raw
                             .as_deref()
                             .and_then(|s| serde_json::from_str::<Value>(s).ok())
                             .filter(|v| v.is_object())
                             .unwrap_or_else(|| json!({}));
                         obj["superseded"] = json!({
-                            "at": eff,
+                            "at": new_ts,
                             "replaced_by_source_id": new_source_id,
                             "reason": "source document updated",
                         });
                         let new_vu = vu.unwrap_or_else(|| eff.clone());
                         client
                             .execute(
-                                "UPDATE edge SET status = 'superseded', valid_until = $1, evidence = $2
-                                 WHERE id = $3 AND namespace = $4",
-                                &[&new_vu, &obj.to_string(), &eid, &namespace],
+                                "UPDATE edge SET status = 'superseded', superseded_at = $1, valid_until = $2, evidence = $3
+                                 WHERE id = $4 AND namespace = $5",
+                                &[&new_ts, &new_vu, &obj.to_string(), &eid, &namespace],
                             )
                             .await
                             .map_err(pg_err)?;
@@ -343,13 +633,14 @@ impl PostgresStore {
         let client = self.client().await?;
         let rows = client
             .query(
-                "SELECT m.source_id, s.uri, COALESCE(s.payload, ''),
+                "SELECT DISTINCT m.source_id, s.uri, COALESCE(s.payload, ''),
                         COALESCE(m.char_start, 0), COALESCE(m.char_end, 0)
                  FROM mention m
+                 LEFT JOIN node_alias na ON na.alias_id = m.node_id
                  JOIN node n ON n.id = m.node_id
                  JOIN source s ON s.id = m.source_id
-                 WHERE n.namespace = $1 AND m.node_id = ANY($2)
-                 ORDER BY m.source_id, m.char_start",
+                 WHERE n.namespace = $1 AND (m.node_id = ANY($2) OR na.canonical_id = ANY($2))
+                 ORDER BY m.source_id, COALESCE(m.char_start, 0)",
                 &[&namespace, &node_ids],
             )
             .await
@@ -390,10 +681,12 @@ impl PostgresStore {
         let client = self.client().await?;
         let rows = client
             .query(
-                "SELECT m.node_id, m.source_id, s.uri, m.char_start, m.char_end, s.ingested_at
+                "SELECT DISTINCT COALESCE(na.canonical_id, m.node_id) AS canon_id,
+                        m.source_id, s.uri, m.char_start, m.char_end, s.ingested_at
                  FROM mention m
+                 LEFT JOIN node_alias na ON na.alias_id = m.node_id
                  JOIN source s ON s.id = m.source_id
-                 WHERE m.node_id = ANY($1)
+                 WHERE m.node_id = ANY($1) OR na.canonical_id = ANY($1)
                  ORDER BY s.ingested_at DESC, m.char_start ASC",
                 &[&ids],
             )
@@ -449,14 +742,18 @@ impl PostgresStore {
                 )));
             }
         }
+        if let Some(p) = &edge.props {
+            validate_props_object(p)?;
+        }
         let id = edge.id.unwrap_or_else(|| Uuid::now_v7().to_string());
         let now = now_utc_iso();
         let status = edge.status.as_str();
         let client = self.client().await?;
+        super::nodes::check_layer_writable_pg(&**client, namespace, &layer).await?;
         client
             .execute(
-                "INSERT INTO edge(id, namespace, src, dst, rel_id, weight, status, evidence, valid_from, valid_until, layer, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+                "INSERT INTO edge(id, namespace, src, dst, rel_id, weight, status, evidence, valid_from, valid_until, layer, props, created_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
                 &[
                     &id,
                     &namespace,
@@ -469,6 +766,7 @@ impl PostgresStore {
                     &vf,
                     &vu,
                     &layer,
+                    &edge.props,
                     &now,
                 ],
             )
@@ -481,13 +779,329 @@ impl PostgresStore {
         let client = self.client().await?;
         let row = client
             .query_opt(
-                "SELECT id, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer
+                "SELECT id, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer, props
                  FROM edge WHERE id = $1 AND namespace = $2",
                 &[&id, &namespace],
             )
             .await
             .map_err(pg_err)?;
         Ok(row.as_ref().map(edge_from_row))
+    }
+
+    pub(crate) async fn pg_update_edge(
+        &self,
+        namespace: &str,
+        id: &str,
+        u: &EdgeUpdate,
+    ) -> Result<bool> {
+        let mut client = self.client().await?;
+        let tx = client.transaction().await.map_err(pg_err)?;
+        let ok = update_edge_tx(&tx, namespace, id, u).await?;
+        tx.commit().await.map_err(pg_err)?;
+        Ok(ok)
+    }
+
+    pub(crate) async fn pg_edge_history(
+        &self,
+        namespace: &str,
+        edge_id: &str,
+    ) -> Result<Vec<EdgeHistoryRow>> {
+        let client = self.client().await?;
+        let rows = client
+            .query(
+                "SELECT id, edge_id, namespace, version_num, weight, judge_p, status, evidence,
+                        valid_from, valid_until, layer, props, judged_at, superseded_at, tx_from, tx_until
+                 FROM edge_history
+                 WHERE edge_id = $1 AND namespace = $2
+                 ORDER BY version_num ASC",
+                &[&edge_id, &namespace],
+            )
+            .await
+            .map_err(pg_err)?;
+        let mut out: Vec<EdgeHistoryRow> = rows
+            .into_iter()
+            .map(|r| EdgeHistoryRow {
+                id: r.get(0),
+                edge_id: r.get(1),
+                namespace: r.get(2),
+                version_num: r.get(3),
+                weight: r.get(4),
+                judge_p: r.get(5),
+                status: r.get(6),
+                evidence: r.get(7),
+                valid_from: r.get(8),
+                valid_until: r.get(9),
+                layer: r.get(10),
+                props: r.get(11),
+                judged_at: r.get(12),
+                superseded_at: r.get(13),
+                tx_from: r.get(14),
+                tx_until: Some(r.get::<_, String>(15)),
+            })
+            .collect();
+        let head = client
+            .query_opt(
+                "SELECT weight, judge_p, status, evidence, valid_from, valid_until, layer, props, judged_at, superseded_at, created_at
+                 FROM edge WHERE id = $1 AND namespace = $2",
+                &[&edge_id, &namespace],
+            )
+            .await
+            .map_err(pg_err)?;
+        if let Some(r) = head {
+            let next_ver = out.last().map(|v| v.version_num + 1).unwrap_or(1);
+            let created_at: String = r.get(10);
+            let tx_from = out
+                .last()
+                .and_then(|v| v.tx_until.clone())
+                .unwrap_or(created_at);
+            out.push(EdgeHistoryRow {
+                id: format!("head:{edge_id}"),
+                edge_id: edge_id.to_string(),
+                namespace: namespace.to_string(),
+                version_num: next_ver,
+                weight: r.get(0),
+                judge_p: r.get(1),
+                status: r.get(2),
+                evidence: r.get(3),
+                valid_from: r.get(4),
+                valid_until: r.get(5),
+                layer: r.get(6),
+                props: r.get(7),
+                judged_at: r.get(8),
+                superseded_at: r.get(9),
+                tx_from,
+                tx_until: None,
+            });
+        }
+        Ok(out)
+    }
+
+    pub(crate) async fn pg_query_edges(
+        &self,
+        namespace: &str,
+        filter: &EdgeFilter,
+    ) -> Result<Vec<ResolvedEdgeRow>> {
+        if let Some(raw_ka) = filter.known_at.as_deref() {
+            let t_tx = normalize_timestamp(raw_ka)?;
+            return self.pg_query_edges_bitemporal(namespace, filter, &t_tx).await;
+        }
+        let statuses: Vec<String> = match &filter.statuses {
+            Some(st) => st.iter().map(|s| s.as_str().to_string()).collect(),
+            None => {
+                if filter.as_of.is_some() {
+                    vec!["confirmed".into(), "superseded".into()]
+                } else {
+                    vec!["confirmed".into()]
+                }
+            }
+        };
+        if statuses.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut clauses: Vec<String> = vec![
+            "e.namespace = $1".to_string(),
+            "ns.deleted_at IS NULL".to_string(),
+            "nd.deleted_at IS NULL".to_string(),
+            "r.deleted_at IS NULL".to_string(),
+            "e.status = ANY($2)".to_string(),
+        ];
+        let mut params: Vec<PgParam> = vec![
+            PgParam::Text(namespace.to_string()),
+            PgParam::TextVec(statuses),
+        ];
+        let push = |params: &mut Vec<PgParam>, p: PgParam| -> String {
+            params.push(p);
+            format!("${}", params.len())
+        };
+
+        if let Some(src) = &filter.src {
+            let ph = push(&mut params, PgParam::Text(src.clone()));
+            clauses.push(format!("e.src = {ph}"));
+        }
+        if let Some(dst) = &filter.dst {
+            let ph = push(&mut params, PgParam::Text(dst.clone()));
+            clauses.push(format!("e.dst = {ph}"));
+        }
+        if let Some(rel_id) = &filter.rel_id {
+            let ph = push(&mut params, PgParam::Text(rel_id.clone()));
+            clauses.push(format!("e.rel_id = {ph}"));
+        }
+        if let Some(rel_label) = &filter.rel_label {
+            let ph = push(&mut params, PgParam::Text(normalize_label(rel_label)));
+            clauses.push(format!("LOWER(BTRIM(r.label)) = {ph}"));
+        }
+        if let Some(layers) = &filter.layers {
+            let norm: Vec<String> = layers
+                .iter()
+                .map(|l| normalize_layer_name(l))
+                .collect::<Result<Vec<_>>>()?;
+            if norm.is_empty() {
+                return Ok(Vec::new());
+            }
+            let ph = push(&mut params, PgParam::TextVec(norm));
+            clauses.push(format!("e.layer = ANY({ph})"));
+        }
+        if let Some(raw_ts) = &filter.as_of {
+            let ts = normalize_timestamp(raw_ts)?;
+            let ph = push(&mut params, PgParam::Text(ts));
+            clauses.push(format!(
+                "(e.valid_from IS NULL OR e.valid_from <= {ph}) AND (e.valid_until IS NULL OR e.valid_until > {ph})"
+            ));
+        }
+        append_pg_prop_filters("e.props", &filter.props, &mut clauses, &mut params)?;
+        let limit_ph = push(&mut params, PgParam::Int(filter.limit as i64));
+        let offset_ph = push(&mut params, PgParam::Int(filter.offset as i64));
+
+        let sql = format!(
+            "{RESOLVED_EDGE_SELECT}
+             WHERE {}
+             ORDER BY CASE e.status WHEN 'confirmed' THEN 0 WHEN 'tentative' THEN 1 WHEN 'proposed' THEN 2 ELSE 3 END,
+                      COALESCE(e.judge_p, -1.0) DESC, e.created_at DESC, e.id ASC
+             LIMIT {limit_ph} OFFSET {offset_ph}",
+            clauses.join(" AND ")
+        );
+        let client = self.client().await?;
+        let refs: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
+            params.iter().map(PgParam::as_tosql).collect();
+        let rows = client.query(&sql, &refs).await.map_err(pg_err)?;
+        Ok(rows.iter().map(resolved_edge_from_row).collect())
+    }
+
+    async fn pg_query_edges_bitemporal(
+        &self,
+        namespace: &str,
+        filter: &EdgeFilter,
+        t_tx: &str,
+    ) -> Result<Vec<ResolvedEdgeRow>> {
+        let as_of_norm = normalize_optional_timestamp(filter.as_of.as_deref())?;
+        let statuses: Vec<EdgeStatus> = match &filter.statuses {
+            Some(st) => st.clone(),
+            None => {
+                if as_of_norm.is_some() {
+                    vec![EdgeStatus::Confirmed, EdgeStatus::Superseded]
+                } else {
+                    vec![EdgeStatus::Confirmed]
+                }
+            }
+        };
+        if statuses.is_empty() {
+            return Ok(Vec::new());
+        }
+        let norm_layers: Option<Vec<String>> = match &filter.layers {
+            Some(ls) => {
+                if ls.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let mut v = Vec::with_capacity(ls.len());
+                for l in ls {
+                    v.push(normalize_layer_name(l)?);
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        let norm_rel_label = filter.rel_label.as_deref().map(normalize_label);
+
+        let client = self.client().await?;
+        let mut node_cache: HashMap<String, Option<Node>> = HashMap::new();
+        let raw_edges = pg_reconstruct_edges_at(&client, namespace, t_tx).await?;
+        let mut rows: Vec<ResolvedEdgeRow> = Vec::new();
+        for e in raw_edges {
+            if !statuses.iter().any(|st| st.as_str() == e.status) {
+                continue;
+            }
+            if let Some(src) = &filter.src {
+                if &e.src != src {
+                    continue;
+                }
+            }
+            if let Some(dst) = &filter.dst {
+                if &e.dst != dst {
+                    continue;
+                }
+            }
+            if let Some(rid) = &filter.rel_id {
+                if &e.rel_id != rid {
+                    continue;
+                }
+            }
+            if let Some(ls) = &norm_layers {
+                if !ls.iter().any(|l| l == &e.layer) {
+                    continue;
+                }
+            }
+            if let Some(tv) = as_of_norm.as_deref() {
+                if !is_valid_at(e.valid_from.as_deref(), e.valid_until.as_deref(), tv) {
+                    continue;
+                }
+            }
+            if !matches_prop_filters(e.props.as_ref(), &filter.props)? {
+                continue;
+            }
+            for nid in [&e.src, &e.dst, &e.rel_id] {
+                if !node_cache.contains_key(nid) {
+                    let n = Self::pg_get_node_at_norm(
+                        &client,
+                        namespace,
+                        nid,
+                        as_of_norm.as_deref(),
+                        Some(t_tx),
+                        false,
+                    )
+                    .await?;
+                    node_cache.insert(nid.clone(), n);
+                }
+            }
+            let Some(Some(sn)) = node_cache.get(&e.src) else { continue };
+            let Some(Some(dn)) = node_cache.get(&e.dst) else { continue };
+            let Some(Some(rn)) = node_cache.get(&e.rel_id) else { continue };
+            if let Some(rl) = &norm_rel_label {
+                if normalize_label(&rn.label) != *rl {
+                    continue;
+                }
+            }
+            rows.push(ResolvedEdgeRow {
+                id: e.id,
+                src: e.src,
+                dst: e.dst,
+                src_label: sn.label.clone(),
+                src_kind: sn.kind.clone(),
+                src_body: sn.body.clone(),
+                dst_label: dn.label.clone(),
+                dst_kind: dn.kind.clone(),
+                dst_body: dn.body.clone(),
+                rel_id: e.rel_id,
+                rel_label: rn.label.clone(),
+                rel_body: rn.body.clone(),
+                weight: e.weight,
+                judge_p: e.judge_p,
+                status: e.status,
+                created_at: e.created_at,
+                evidence: e.evidence,
+                valid_from: e.valid_from,
+                valid_until: e.valid_until,
+                layer: e.layer,
+                props: e.props,
+            });
+        }
+        let status_rank = |s: &str| match s {
+            "confirmed" => 0,
+            "tentative" => 1,
+            "proposed" => 2,
+            _ => 3,
+        };
+        rows.sort_by(|a, b| {
+            status_rank(&a.status)
+                .cmp(&status_rank(&b.status))
+                .then_with(|| b.judge_p.unwrap_or(-1.0).total_cmp(&a.judge_p.unwrap_or(-1.0)))
+                .then_with(|| b.created_at.cmp(&a.created_at))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(rows
+            .into_iter()
+            .skip(filter.offset)
+            .take(filter.limit)
+            .collect())
     }
 
     pub(crate) async fn pg_has_active_edge(
@@ -503,8 +1117,10 @@ impl PostgresStore {
             .query(
                 "SELECT r.label FROM edge_resolved e
                  JOIN node r ON r.id = e.rel_id
-                 WHERE e.namespace = $1 AND e.src = $2 AND e.dst = $3
-                   AND e.status IN ('confirmed', 'proposed')",
+                 WHERE e.namespace = $1
+                   AND e.src = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $2), $2)
+                   AND e.dst = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $3), $3)
+                   AND e.status IN ('confirmed', 'tentative', 'proposed')",
                 &[&namespace, &src, &dst],
             )
             .await
@@ -528,9 +1144,11 @@ impl PostgresStore {
                 "SELECT e.id, e.rel_id, r.label, e.status, e.judge_p, e.evidence
                  FROM edge_resolved e
                  JOIN node r ON r.id = e.rel_id
-                 WHERE e.namespace = $1 AND e.src = $2 AND e.dst = $3
-                   AND e.status IN ('confirmed', 'proposed', 'rejected')
-                 ORDER BY CASE e.status WHEN 'confirmed' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END, e.created_at DESC",
+                 WHERE e.namespace = $1
+                   AND e.src = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $2), $2)
+                   AND e.dst = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $3), $3)
+                   AND e.status IN ('confirmed', 'tentative', 'proposed', 'rejected')
+                 ORDER BY CASE e.status WHEN 'confirmed' THEN 0 WHEN 'tentative' THEN 1 WHEN 'proposed' THEN 2 ELSE 3 END, e.created_at DESC",
                 &[&namespace, &src, &dst],
             )
             .await
@@ -741,7 +1359,7 @@ impl PostgresStore {
         let client = self.client().await?;
         let edge_row = client
             .query_opt(
-                "SELECT status, evidence FROM edge WHERE id = $1 AND namespace = $2",
+                "SELECT status, evidence, judge_p FROM edge WHERE id = $1 AND namespace = $2",
                 &[&edge_id, &namespace],
             )
             .await
@@ -751,6 +1369,7 @@ impl PostgresStore {
         };
         let cur_status: String = er.get(0);
         let ev_raw: Option<String> = er.get(1);
+        let cur_judge_p: Option<f64> = er.get(2);
         let scores: Vec<f32> = client
             .query(
                 "SELECT judge_p FROM edge_evidence
@@ -762,13 +1381,27 @@ impl PostgresStore {
             .into_iter()
             .map(|r| r.get::<_, f64>(0) as f32)
             .collect();
+        let protected = cur_status == "superseded" || has_human_review_stamp(ev_raw.as_deref());
         let Some(eff_p) = combine_corroboration_p(&scores, alpha) else {
+            if cur_judge_p.is_some() && !protected {
+                archive_edge_history_pg(&client, namespace, edge_id).await?;
+                client
+                    .execute(
+                        "UPDATE edge SET judge_p = NULL, judged_at = NULL, status = 'proposed' WHERE id = $1 AND namespace = $2",
+                        &[&edge_id, &namespace],
+                    )
+                    .await
+                    .map_err(pg_err)?;
+            }
             return Ok(None);
         };
-        let protected = cur_status == "superseded" || has_human_review_stamp(ev_raw.as_deref());
+        let new_ts = archive_edge_history_pg(&client, namespace, edge_id)
+            .await?
+            .unwrap_or_else(now_utc_iso);
         let new_status = if protected {
             match cur_status.as_str() {
                 "confirmed" => EdgeStatus::Confirmed,
+                "tentative" => EdgeStatus::Tentative,
                 "rejected" => EdgeStatus::Rejected,
                 "superseded" => EdgeStatus::Superseded,
                 _ => EdgeStatus::Proposed,
@@ -780,8 +1413,8 @@ impl PostgresStore {
         if protected {
             client
                 .execute(
-                    "UPDATE edge SET judge_p = $1 WHERE id = $2 AND namespace = $3",
-                    &[&p_f64, &edge_id, &namespace],
+                    "UPDATE edge SET judge_p = $1, judged_at = $2 WHERE id = $3 AND namespace = $4",
+                    &[&p_f64, &new_ts, &edge_id, &namespace],
                 )
                 .await
                 .map_err(pg_err)?;
@@ -789,8 +1422,8 @@ impl PostgresStore {
             let st = new_status.as_str();
             client
                 .execute(
-                    "UPDATE edge SET judge_p = $1, status = $2 WHERE id = $3 AND namespace = $4",
-                    &[&p_f64, &st, &edge_id, &namespace],
+                    "UPDATE edge SET judge_p = $1, status = $2, judged_at = $3 WHERE id = $4 AND namespace = $5",
+                    &[&p_f64, &st, &new_ts, &edge_id, &namespace],
                 )
                 .await
                 .map_err(pg_err)?;
@@ -802,7 +1435,7 @@ impl PostgresStore {
         let client = self.client().await?;
         let rows = client
             .query(
-                "SELECT e.id, e.src, e.dst, e.rel_id, e.weight, e.judge_p, e.status, e.evidence, e.valid_from, e.valid_until, e.layer
+                "SELECT e.id, e.src, e.dst, e.rel_id, e.weight, e.judge_p, e.status, e.evidence, e.valid_from, e.valid_until, e.layer, e.props
                  FROM edge e
                  JOIN node ns ON ns.id = e.src AND ns.deleted_at IS NULL
                  JOIN node nd ON nd.id = e.dst AND nd.deleted_at IS NULL
@@ -824,10 +1457,17 @@ impl PostgresStore {
         let client = self.client().await?;
         let rows = client
             .query(
-                "SELECT id, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer
-                 FROM edge
+                "SELECT id, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer, props
+                 FROM edge_resolved
                  WHERE namespace = $1
-                   AND ((src = $2 AND dst = $3) OR (src = $3 AND dst = $2))
+                   AND status <> 'rejected'
+                   AND (
+                     (src = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $2), $2)
+                      AND dst = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $3), $3))
+                     OR
+                     (src = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $3), $3)
+                      AND dst = COALESCE((SELECT canonical_id FROM node_alias WHERE alias_id = $2), $2))
+                   )
                  ORDER BY created_at DESC",
                 &[&namespace, &src, &dst],
             )
@@ -933,7 +1573,7 @@ impl PostgresStore {
                  FROM edge_resolved e
                  JOIN node ns ON ns.id = e.src AND ns.deleted_at IS NULL
                  JOIN node nd ON nd.id = e.dst AND nd.deleted_at IS NULL
-                 WHERE e.rel_id = ANY($1) AND e.status IN ('confirmed', 'proposed')
+                 WHERE e.rel_id = ANY($1) AND e.status IN ('confirmed', 'tentative', 'proposed')
                  LIMIT 25",
                 &[&rel_ids],
             )
@@ -950,11 +1590,14 @@ impl PostgresStore {
         status: &str,
     ) -> Result<()> {
         let client = self.client().await?;
+        let Some(new_ts) = archive_edge_history_pg(&client, namespace, id).await? else {
+            return Ok(());
+        };
         let p = judge_p as f64;
         client
             .execute(
-                "UPDATE edge SET judge_p = $1, status = $2 WHERE id = $3 AND namespace = $4",
-                &[&p, &status, &id, &namespace],
+                "UPDATE edge SET judge_p = $1, status = $2, judged_at = $3 WHERE id = $4 AND namespace = $5",
+                &[&p, &status, &new_ts, &id, &namespace],
             )
             .await
             .map_err(pg_err)?;
@@ -968,10 +1611,18 @@ impl PostgresStore {
         status: &str,
     ) -> Result<bool> {
         let client = self.client().await?;
+        let Some(new_ts) = archive_edge_history_pg(&client, namespace, id).await? else {
+            return Ok(false);
+        };
+        let sup_at: Option<&str> = if status == "superseded" {
+            Some(new_ts.as_str())
+        } else {
+            None
+        };
         let n = client
             .execute(
-                "UPDATE edge SET status = $1 WHERE id = $2 AND namespace = $3",
-                &[&status, &id, &namespace],
+                "UPDATE edge SET status = $1, superseded_at = $2 WHERE id = $3 AND namespace = $4",
+                &[&status, &sup_at, &id, &namespace],
             )
             .await
             .map_err(pg_err)?;
@@ -996,6 +1647,14 @@ impl PostgresStore {
         let Some(r) = row else {
             return Ok(false);
         };
+        let new_ts = archive_edge_history_pg(&client, namespace, id)
+            .await?
+            .unwrap_or_else(now_utc_iso);
+        let sup_at: Option<&str> = if status == EdgeStatus::Superseded {
+            Some(new_ts.as_str())
+        } else {
+            None
+        };
         let ev_raw: Option<String> = r.get(0);
         let mut obj = ev_raw
             .as_deref()
@@ -1005,13 +1664,13 @@ impl PostgresStore {
         obj["human_review"] = json!({
             "status": status.as_str(),
             "reason": reason,
-            "at": now_utc_iso(),
+            "at": new_ts,
         });
         let st = status.as_str();
         let n = client
             .execute(
-                "UPDATE edge SET status = $1, evidence = $2 WHERE id = $3 AND namespace = $4",
-                &[&st, &obj.to_string(), &id, &namespace],
+                "UPDATE edge SET status = $1, superseded_at = $2, evidence = $3 WHERE id = $4 AND namespace = $5",
+                &[&st, &sup_at, &obj.to_string(), &id, &namespace],
             )
             .await
             .map_err(pg_err)?;
@@ -1052,10 +1711,12 @@ impl PostgresStore {
             })?
             .get(0);
 
-        let now = now_utc_iso();
+        let ts_old = archive_edge_history_pg(&client, namespace, old_edge_id)
+            .await?
+            .unwrap_or_else(now_utc_iso);
         let ev_raw: Option<String> = or.get(0);
         let old_vu: Option<String> = or.get(1);
-        let closed_at = old_vu.or(new_vf).unwrap_or_else(|| now.clone());
+        let closed_at = old_vu.or(new_vf).unwrap_or_else(|| ts_old.clone());
         let mut obj = ev_raw
             .as_deref()
             .and_then(|s| serde_json::from_str::<Value>(s).ok())
@@ -1064,13 +1725,13 @@ impl PostgresStore {
         obj["superseded"] = json!({
             "by": new_edge_id,
             "reason": reason,
-            "at": closed_at,
+            "at": ts_old,
         });
         client
             .execute(
-                "UPDATE edge SET status = 'superseded', valid_until = $1, evidence = $2
-                 WHERE id = $3 AND namespace = $4",
-                &[&closed_at, &obj.to_string(), &old_edge_id, &namespace],
+                "UPDATE edge SET status = 'superseded', superseded_at = $1, valid_until = $2, evidence = $3
+                 WHERE id = $4 AND namespace = $5",
+                &[&ts_old, &closed_at, &obj.to_string(), &old_edge_id, &namespace],
             )
             .await
             .map_err(pg_err)?;
@@ -1297,7 +1958,7 @@ impl PostgresStore {
             .query(
                 "SELECT DISTINCT r.label FROM edge_resolved e
                  JOIN node r ON r.id = e.rel_id
-                 WHERE e.namespace = $1 AND e.status IN ('confirmed', 'proposed')
+                 WHERE e.namespace = $1 AND e.status IN ('confirmed', 'tentative', 'proposed')
                  ORDER BY r.label ASC",
                 &[&namespace],
             )
@@ -1321,7 +1982,7 @@ impl PostgresStore {
                 "SELECT r.label, COUNT(*) AS cnt
                  FROM edge_resolved e
                  JOIN node r ON r.id = e.rel_id
-                 WHERE e.namespace = $1 AND e.status IN ('confirmed', 'proposed')
+                 WHERE e.namespace = $1 AND e.status IN ('confirmed', 'tentative', 'proposed')
                  GROUP BY r.label
                  ORDER BY cnt DESC, r.label ASC
                  LIMIT $2",
@@ -1503,7 +2164,7 @@ impl PostgresStore {
         let rows = if let Some(after) = after_created_at {
             client
                 .query(
-                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at,
+                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at, n.valid_from, n.valid_until,
                             n.created_at, COUNT(e.id) AS ec
                      FROM node n
                      JOIN edge e ON e.rel_id = n.id AND e.namespace = n.namespace
@@ -1518,7 +2179,7 @@ impl PostgresStore {
         } else {
             client
                 .query(
-                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at,
+                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at, n.valid_from, n.valid_until,
                             n.created_at, COUNT(e.id) AS ec
                      FROM node n
                      JOIN edge e ON e.rel_id = n.id AND e.namespace = n.namespace
@@ -1534,8 +2195,8 @@ impl PostgresStore {
             .into_iter()
             .map(|r| {
                 let n = node_from_row(&r);
-                let created_at: String = r.get(10);
-                let ec = r.get::<_, i64>(11).max(0) as usize;
+                let created_at: String = r.get(12);
+                let ec = r.get::<_, i64>(13).max(0) as usize;
                 (n, created_at, ec)
             })
             .collect())
@@ -1659,7 +2320,7 @@ impl PostgresStore {
                  JOIN node r ON r.id = e.rel_id
                  WHERE e.namespace = $1
                    AND LOWER(r.label) IN ('variant_of', 'alias_of')
-                   AND e.status IN ('confirmed', 'proposed')",
+                   AND e.status IN ('confirmed', 'tentative', 'proposed')",
                 &[&namespace],
             )
             .await

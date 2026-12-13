@@ -251,6 +251,7 @@ pub async fn node_detail(c: &Epistia, ns: &str, id: &str) -> Result<Value, Error
 fn edge_statuses(proposed: bool, superseded: bool) -> Vec<EdgeStatus> {
     let mut s = vec![EdgeStatus::Confirmed];
     if proposed {
+        s.push(EdgeStatus::Tentative);
         s.push(EdgeStatus::Proposed);
     }
     if superseded {
@@ -341,10 +342,16 @@ pub async fn graph_overview_filtered(
                 continue;
             }
         }
-        if e.status == "proposed" && !proposed
-            && (!include_tent || !e.judge_p.is_some_and(|p| p + 1e-6 >= min_tp as f64)) {
+        if !proposed {
+            if e.status == "proposed" {
                 continue;
             }
+            if e.status == "tentative"
+                && (!include_tent || !e.judge_p.is_some_and(|p| p + 1e-6 >= min_tp as f64))
+            {
+                continue;
+            }
+        }
         if let (Some(&si), Some(&di)) = (id_to_idx.get(&e.src), id_to_idx.get(&e.dst)) {
             deg[si] += 1;
             if si != di {
@@ -659,8 +666,13 @@ pub async fn neighborhood_filtered(
     }
     if !proposed {
         all_edges.retain(|e| {
-            e.status != "proposed"
-                || (include_tent && e.judge_p.is_some_and(|p| p + 1e-6 >= min_tp as f64))
+            if e.status == "proposed" {
+                return false;
+            }
+            if e.status == "tentative" {
+                return include_tent && e.judge_p.is_some_and(|p| p + 1e-6 >= min_tp as f64);
+            }
+            true
         });
     }
     if let Some(vs) = &via_set {
@@ -1164,7 +1176,7 @@ pub async fn reason_inspect(
 pub async fn review_queue(c: &Epistia, ns: &str, margin: f32) -> Value {
     let raw = c
         .store()
-        .resolved_edges(ns, &[EdgeStatus::Proposed], None)
+        .resolved_edges(ns, &[EdgeStatus::Tentative, EdgeStatus::Proposed], None)
         .await
         .unwrap_or_default();
     let edge_ids: Vec<String> = raw.iter().map(|e| e.id.clone()).collect();
@@ -1227,16 +1239,21 @@ pub async fn review_queue(c: &Epistia, ns: &str, margin: f32) -> Value {
 
 pub async fn stats(c: &Epistia, ns: &str) -> Value {
     let st = c.store().namespace_stats(ns).await.unwrap_or_default();
-    let proposed = c.store().proposed_edges(ns).await.unwrap_or_default();
+    let review_edges = c
+        .store()
+        .resolved_edges(ns, &[EdgeStatus::Tentative, EdgeStatus::Proposed], None)
+        .await
+        .unwrap_or_default();
     let min_tp = c.min_tentative_p() as f64;
     let mut unjudged_edges = 0usize;
     let mut tentative_edges = 0usize;
     let mut low_edges = 0usize;
-    for e in &proposed {
-        match e.judge_p {
-            None => unjudged_edges += 1,
-            Some(p) if p + 1e-6 >= min_tp => tentative_edges += 1,
-            Some(_) => low_edges += 1,
+    for e in &review_edges {
+        match (e.status.as_str(), e.judge_p) {
+            ("proposed", None) => unjudged_edges += 1,
+            (_, Some(p)) if p + 1e-6 >= min_tp => tentative_edges += 1,
+            (_, Some(_)) => low_edges += 1,
+            _ => tentative_edges += 1,
         }
     }
     let open_contradictions = c

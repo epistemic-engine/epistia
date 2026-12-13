@@ -112,6 +112,9 @@ pub struct Node {
     pub label: String,
     pub slug: Option<String>,
     pub body: String,
+    /// Legacy/deprecated scalar prior (`1.0`). Epistemic certainty lives on
+    /// `edge_evidence.judge_p` (per-source P1 entailment) and `edge.judge_p`
+    /// (corroborated aggregate); do not confuse `node.confidence` with `judge_p`.
     pub confidence: f64,
     pub source_id: Option<String>,
     /// Overlay layer name within the namespace (default `"base"`).
@@ -122,6 +125,12 @@ pub struct Node {
     /// Optional ISO-8601 UTC soft-delete timestamp (`None` = active; Schema v9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted_at: Option<String>,
+    /// Optional real-world validity start (ISO-8601, normalized to 24-char UTC; `None` = unbounded; Schema v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<String>,
+    /// Optional real-world validity exclusive end (ISO-8601, normalized to 24-char UTC; `None` = still valid; Schema v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<String>,
 }
 
 impl Node {
@@ -137,6 +146,8 @@ impl Node {
             layer: DEFAULT_LAYER.to_string(),
             props: None,
             deleted_at: None,
+            valid_from: None,
+            valid_until: None,
         }
     }
 
@@ -164,6 +175,74 @@ impl Node {
         self.props = Some(props);
         self
     }
+
+    pub fn valid_from(mut self, ts: impl Into<String>) -> Self {
+        self.valid_from = Some(ts.into());
+        self
+    }
+
+    pub fn valid_until(mut self, ts: impl Into<String>) -> Self {
+        self.valid_until = Some(ts.into());
+        self
+    }
+}
+
+/// One append-only transaction-time revision of a node (`node_version` + current `node` head, Schema v10).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct NodeVersion {
+    pub id: String,
+    pub node_id: String,
+    pub namespace: String,
+    pub version_num: i64,
+    pub kind: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    pub body: String,
+    pub layer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<String>,
+    pub tx_from: String,
+    /// `None` for the current active head row; `Some(ts)` for closed historical versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_until: Option<String>,
+}
+
+/// One append-only transaction-time revision of an edge (`edge_history` + current `edge` head, Schema v10).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct EdgeHistoryRow {
+    pub id: String,
+    pub edge_id: String,
+    pub namespace: String,
+    pub version_num: i64,
+    pub weight: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub judge_p: Option<f64>,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<String>,
+    pub layer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub judged_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded_at: Option<String>,
+    pub tx_from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_until: Option<String>,
 }
 
 /// A bounded provenance window sliced from `source.payload` around a `mention`
@@ -180,7 +259,10 @@ pub struct SourceSpan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeStatus {
+    /// Unjudged edge awaiting P1 entailment (`judge_p IS NULL`).
     Proposed,
+    /// Judged by P1/corroboration, fell inside the uncertainty margin `(0.5 - m, 0.5 + m)`.
+    Tentative,
     Confirmed,
     Rejected,
     /// Previously valid fact/decision replaced by a newer edge (preserved for history/audit).
@@ -191,6 +273,7 @@ impl EdgeStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Proposed => "proposed",
+            Self::Tentative => "tentative",
             Self::Confirmed => "confirmed",
             Self::Rejected => "rejected",
             Self::Superseded => "superseded",
@@ -200,6 +283,7 @@ impl EdgeStatus {
     pub fn parse_str(s: &str) -> Option<Self> {
         match s {
             "proposed" => Some(Self::Proposed),
+            "tentative" => Some(Self::Tentative),
             "confirmed" => Some(Self::Confirmed),
             "rejected" => Some(Self::Rejected),
             "superseded" => Some(Self::Superseded),
@@ -268,6 +352,8 @@ pub struct Edge {
     pub src: String,
     pub rel_id: String,
     pub dst: String,
+    /// Explicit prior fallback used solely for unjudged `proposed` edges (`judge_p IS NULL`).
+    /// Judged epistemic probability lives exclusively in `edge_evidence.judge_p` and `edge.judge_p`.
     pub weight: f64,
     pub status: EdgeStatus,
     pub evidence: Option<String>,
@@ -277,6 +363,9 @@ pub struct Edge {
     pub valid_until: Option<String>,
     /// Overlay layer name within the namespace (default `"base"`). Edges may connect nodes across layers.
     pub layer: String,
+    /// Optional structured JSON-object qualifiers (e.g. scope, dataset, metric, condition) (Schema v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<serde_json::Value>,
 }
 
 impl Edge {
@@ -292,6 +381,7 @@ impl Edge {
             valid_from: None,
             valid_until: None,
             layer: DEFAULT_LAYER.to_string(),
+            props: None,
         }
     }
 
@@ -307,6 +397,11 @@ impl Edge {
 
     pub fn layer(mut self, layer: impl Into<String>) -> Self {
         self.layer = layer.into();
+        self
+    }
+
+    pub fn props(mut self, props: serde_json::Value) -> Self {
+        self.props = Some(props);
         self
     }
 }
@@ -339,6 +434,7 @@ pub struct EdgeRow {
     pub valid_from: Option<String>,
     pub valid_until: Option<String>,
     pub layer: String,
+    pub props: Option<serde_json::Value>,
 }
 
 /// Lookup result when checking whether an edge `(src, rel_label, dst)` already exists
@@ -428,9 +524,21 @@ pub enum SlugPatch {
     Clear,
 }
 
-/// Field-level node update. `None` / `SlugPatch::Keep` = leave unchanged.
+/// How `NodeUpdate` modifies `node.valid_from` or `node.valid_until` (Schema v10).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ValidTimePatch {
+    /// Leave timestamp unchanged.
+    #[default]
+    Keep,
+    /// Set timestamp (normalized to 24-char UTC on write).
+    Set(String),
+    /// Explicitly clear timestamp to SQL `NULL` (unbounded).
+    Clear,
+}
+
+/// Field-level node update. `None` / `Keep` = leave unchanged.
 /// Re-embedding is triggered ONLY when `label` or `body` actually changes;
-/// updating `props`, `slug`, or `kind` alone pays 0 embedder calls and 0 FTS writes.
+/// updating `props`, `slug`, `kind`, or validity timestamps alone pays 0 embedder calls and 0 FTS writes.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NodeUpdate {
     pub label: Option<String>,
@@ -439,6 +547,10 @@ pub struct NodeUpdate {
     #[serde(default)]
     pub slug: SlugPatch,
     pub props: Option<PropsPatch>,
+    #[serde(default)]
+    pub valid_from: ValidTimePatch,
+    #[serde(default)]
+    pub valid_until: ValidTimePatch,
 }
 
 impl NodeUpdate {
@@ -485,6 +597,26 @@ impl NodeUpdate {
         self.slug = SlugPatch::Clear;
         self
     }
+
+    pub fn with_valid_from(mut self, ts: impl Into<String>) -> Self {
+        self.valid_from = ValidTimePatch::Set(ts.into());
+        self
+    }
+
+    pub fn with_clear_valid_from(mut self) -> Self {
+        self.valid_from = ValidTimePatch::Clear;
+        self
+    }
+
+    pub fn with_valid_until(mut self, ts: impl Into<String>) -> Self {
+        self.valid_until = ValidTimePatch::Set(ts.into());
+        self
+    }
+
+    pub fn with_clear_valid_until(mut self) -> Self {
+        self.valid_until = ValidTimePatch::Clear;
+        self
+    }
 }
 
 /// Result of restoring a soft-deleted node (Schema v9).
@@ -505,7 +637,155 @@ pub struct RestoreOutcome {
     pub note: Option<String>,
 }
 
-/// One operation inside an atomic `GraphStore::apply_batch` transaction (Schema v9).
+/// Field-level edge update (Schema v10). `None` leaves the field unchanged.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct EdgeUpdate {
+    pub status: Option<EdgeStatus>,
+    pub weight: Option<f64>,
+    /// `Some(Some(p))` sets `judge_p = p`; `Some(None)` clears `judge_p = NULL`; `None` leaves unchanged.
+    #[serde(default)]
+    pub judge_p: Option<Option<f64>>,
+    /// `Some(Some(ev))` sets `evidence`; `Some(None)` clears it; `None` leaves unchanged.
+    #[serde(default)]
+    pub evidence: Option<Option<String>>,
+    /// `Some(Some(ts))` sets `valid_from` (normalized to 24-char UTC); `Some(None)` clears it; `None` leaves unchanged.
+    #[serde(default)]
+    pub valid_from: Option<Option<String>>,
+    /// `Some(Some(ts))` sets `valid_until` (normalized to 24-char UTC); `Some(None)` clears it; `None` leaves unchanged.
+    #[serde(default)]
+    pub valid_until: Option<Option<String>>,
+    pub layer: Option<String>,
+    pub props: Option<PropsPatch>,
+}
+
+impl EdgeUpdate {
+    /// Atomically RFC 7396 merge-patch one or more keys into `edge.props`.
+    pub fn merge_props(patch: serde_json::Value) -> Self {
+        Self {
+            props: Some(PropsPatch::Merge(patch)),
+            ..Default::default()
+        }
+    }
+
+    /// Replace (or clear with `None`) the entire `edge.props` object.
+    pub fn replace_props(props: Option<serde_json::Value>) -> Self {
+        Self {
+            props: Some(PropsPatch::Replace(props)),
+            ..Default::default()
+        }
+    }
+}
+
+/// Structured, paginated filter for `GraphStore::query_edges` (Schema v10).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct EdgeFilter {
+    pub src: Option<String>,
+    pub dst: Option<String>,
+    pub rel_id: Option<String>,
+    pub rel_label: Option<String>,
+    /// Optional list of edge statuses (`None` defaults to `[Confirmed]`, or `[Confirmed, Superseded]` when `as_of` is set).
+    pub statuses: Option<Vec<EdgeStatus>>,
+    pub layers: Option<Vec<String>>,
+    pub as_of: Option<String>,
+    #[serde(default)]
+    pub known_at: Option<String>,
+    #[serde(default)]
+    pub props: Vec<PropFilter>,
+    #[serde(default = "default_edge_filter_limit")]
+    pub limit: usize,
+    #[serde(default)]
+    pub offset: usize,
+}
+
+fn default_edge_filter_limit() -> usize {
+    100
+}
+
+impl Default for EdgeFilter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl EdgeFilter {
+    pub fn new() -> Self {
+        Self {
+            src: None,
+            dst: None,
+            rel_id: None,
+            rel_label: None,
+            statuses: None,
+            layers: None,
+            as_of: None,
+            known_at: None,
+            props: Vec::new(),
+            limit: default_edge_filter_limit(),
+            offset: 0,
+        }
+    }
+
+    pub fn src(mut self, id: impl Into<String>) -> Self {
+        self.src = Some(id.into());
+        self
+    }
+
+    pub fn dst(mut self, id: impl Into<String>) -> Self {
+        self.dst = Some(id.into());
+        self
+    }
+
+    pub fn rel_id(mut self, id: impl Into<String>) -> Self {
+        self.rel_id = Some(id.into());
+        self
+    }
+
+    pub fn rel_label(mut self, label: impl Into<String>) -> Self {
+        self.rel_label = Some(label.into());
+        self
+    }
+
+    pub fn statuses(mut self, statuses: impl IntoIterator<Item = EdgeStatus>) -> Self {
+        self.statuses = Some(statuses.into_iter().collect());
+        self
+    }
+
+    pub fn layers(mut self, layers: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.layers = Some(layers.into_iter().map(Into::into).collect());
+        self
+    }
+
+    pub fn as_of(mut self, ts: impl Into<String>) -> Self {
+        self.as_of = Some(ts.into());
+        self
+    }
+
+    pub fn known_at(mut self, ts: impl Into<String>) -> Self {
+        self.known_at = Some(ts.into());
+        self
+    }
+
+    pub fn known_at_opt(mut self, ts: Option<String>) -> Self {
+        self.known_at = ts;
+        self
+    }
+
+    pub fn prop(mut self, pred: PropFilter) -> Self {
+        self.props.push(pred);
+        self
+    }
+
+    pub fn limit(mut self, limit: usize) -> Self {
+        self.limit = limit;
+        self
+    }
+
+    pub fn offset(mut self, offset: usize) -> Self {
+        self.offset = offset;
+        self
+    }
+}
+
+/// One operation inside an atomic `GraphStore::apply_batch` transaction (Schema v9/v10).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum BatchOp {
     CreateNode {
@@ -533,6 +813,25 @@ pub enum BatchOp {
         status: EdgeStatus,
         #[serde(default)]
         reason: Option<String>,
+    },
+    UpdateEdge {
+        edge_id: String,
+        update: EdgeUpdate,
+    },
+    /// Reversible content-node alias (`alias_id -> canonical_id`, Schema v10).
+    AliasNode {
+        alias_id: String,
+        canonical_id: String,
+        #[serde(default)]
+        source_id: Option<String>,
+        #[serde(default)]
+        judge_p: Option<f64>,
+        #[serde(default)]
+        decision_id: Option<String>,
+    },
+    /// Remove a content-node alias without losing any underlying nodes/edges/mentions (Schema v10).
+    UnaliasNode {
+        alias_id: String,
     },
 }
 
@@ -581,6 +880,107 @@ pub enum PropFilter {
     MissingOrGt(String, serde_json::Value),
 }
 
+/// Evaluate `PropFilter` predicates against an in-memory JSON object (`node.props` / `edge.props`),
+/// matching SQLite `json_extract` and PostgreSQL JSONB semantics (used by bi-temporal `known_at` queries).
+pub fn matches_prop_filters(
+    props: Option<&serde_json::Value>,
+    preds: &[PropFilter],
+) -> crate::error::Result<bool> {
+    if preds.is_empty() {
+        return Ok(true);
+    }
+    let extract = |path: &str| -> crate::error::Result<Option<&serde_json::Value>> {
+        let jp = validate_prop_path(path)?;
+        let Some(mut cur) = props else {
+            return Ok(None);
+        };
+        let rest = jp.strip_prefix("$.").unwrap_or(&jp);
+        for seg in rest.split('.') {
+            let key = seg.trim_matches('"');
+            match cur.get(key) {
+                Some(next) => cur = next,
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(cur))
+    };
+    let cmp_vals = |a: &serde_json::Value, b: &serde_json::Value| -> Option<std::cmp::Ordering> {
+        match (a, b) {
+            (serde_json::Value::Number(na), serde_json::Value::Number(nb)) => {
+                na.as_f64()?.partial_cmp(&nb.as_f64()?)
+            }
+            (serde_json::Value::String(sa), serde_json::Value::String(sb)) => Some(sa.cmp(sb)),
+            (serde_json::Value::Bool(ba), serde_json::Value::Bool(bb)) => Some(ba.cmp(bb)),
+            _ => None,
+        }
+    };
+    let eq_val = |a: &serde_json::Value, b: &serde_json::Value| -> bool {
+        match (a, b) {
+            (serde_json::Value::Number(na), serde_json::Value::Number(nb)) => {
+                na.as_f64().zip(nb.as_f64()).is_some_and(|(x, y)| x == y)
+            }
+            _ => a == b,
+        }
+    };
+    for pred in preds {
+        let ok = match pred {
+            PropFilter::Eq(p, v) => match extract(p)? {
+                None | Some(serde_json::Value::Null) => v.is_null(),
+                Some(actual) => eq_val(actual, v),
+            },
+            PropFilter::Ne(p, v) => match extract(p)? {
+                None | Some(serde_json::Value::Null) => !v.is_null(),
+                Some(actual) => !eq_val(actual, v),
+            },
+            PropFilter::In(p, vs) => match extract(p)? {
+                None | Some(serde_json::Value::Null) => vs.iter().any(|v| v.is_null()),
+                Some(actual) => vs.iter().any(|v| eq_val(actual, v)),
+            },
+            PropFilter::NotIn(p, vs) => {
+                if vs.is_empty() {
+                    true
+                } else {
+                    match extract(p)? {
+                        None | Some(serde_json::Value::Null) => !vs.iter().any(|v| v.is_null()),
+                        Some(actual) => !vs.iter().any(|v| eq_val(actual, v)),
+                    }
+                }
+            }
+            PropFilter::Gte(p, v) => extract(p)?
+                .and_then(|a| cmp_vals(a, v))
+                .is_some_and(|o| o != std::cmp::Ordering::Less),
+            PropFilter::Lte(p, v) => extract(p)?
+                .and_then(|a| cmp_vals(a, v))
+                .is_some_and(|o| o != std::cmp::Ordering::Greater),
+            PropFilter::Gt(p, v) => extract(p)?
+                .and_then(|a| cmp_vals(a, v))
+                .is_some_and(|o| o == std::cmp::Ordering::Greater),
+            PropFilter::Lt(p, v) => extract(p)?
+                .and_then(|a| cmp_vals(a, v))
+                .is_some_and(|o| o == std::cmp::Ordering::Less),
+            PropFilter::Exists(p) => matches!(extract(p)?, Some(v) if !v.is_null()),
+            PropFilter::MissingOrEq(p, v) => match extract(p)? {
+                None | Some(serde_json::Value::Null) => true,
+                Some(actual) => eq_val(actual, v),
+            },
+            PropFilter::MissingOrLte(p, v) => match extract(p)? {
+                None | Some(serde_json::Value::Null) => true,
+                Some(actual) => cmp_vals(actual, v)
+                    .is_some_and(|o| o != std::cmp::Ordering::Greater),
+            },
+            PropFilter::MissingOrGt(p, v) => match extract(p)? {
+                None | Some(serde_json::Value::Null) => true,
+                Some(actual) => cmp_vals(actual, v)
+                    .is_some_and(|o| o == std::cmp::Ordering::Greater),
+            },
+        };
+        if !ok {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Sort order for [`NodeFilter`] / `query_nodes`.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum NodeOrder {
@@ -612,6 +1012,15 @@ pub struct NodeFilter {
     /// Takes precedence over `include_deleted` when set.
     #[serde(default)]
     pub only_deleted: bool,
+    /// Include nodes that are currently aliased to a canonical node in `node_alias`; default `false` (Schema v10).
+    #[serde(default)]
+    pub include_aliases: bool,
+    /// Optional real-world validity timestamp (`[valid_from, valid_until)` at `as_of`, Schema v10).
+    #[serde(default)]
+    pub as_of: Option<String>,
+    /// Optional transaction/system timestamp (`known_at`, reconstructing `node_version` history, Schema v10).
+    #[serde(default)]
+    pub known_at: Option<String>,
     /// AND-combined predicates evaluated against `node.props`.
     pub props: Vec<PropFilter>,
     pub order_by: NodeOrder,
@@ -631,6 +1040,9 @@ impl Default for NodeFilter {
             include_metanodes: false,
             include_deleted: false,
             only_deleted: false,
+            include_aliases: false,
+            as_of: None,
+            known_at: None,
             props: Vec::new(),
             order_by: NodeOrder::LabelAsc,
             limit: 200,
@@ -706,6 +1118,31 @@ impl NodeFilter {
         self.only_deleted = yes;
         self
     }
+
+    pub fn include_aliases(mut self, yes: bool) -> Self {
+        self.include_aliases = yes;
+        self
+    }
+
+    pub fn as_of(mut self, ts: impl Into<String>) -> Self {
+        self.as_of = Some(ts.into());
+        self
+    }
+
+    pub fn as_of_opt(mut self, ts: Option<String>) -> Self {
+        self.as_of = ts;
+        self
+    }
+
+    pub fn known_at(mut self, ts: impl Into<String>) -> Self {
+        self.known_at = Some(ts.into());
+        self
+    }
+
+    pub fn known_at_opt(mut self, ts: Option<String>) -> Self {
+        self.known_at = ts;
+        self
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -717,19 +1154,23 @@ pub struct RecallOpts {
     pub usage_weight: Option<f32>,
     /// Optional overlay layer filter (`None` = all layers in namespace).
     pub layers: Option<Vec<String>>,
+    /// Optional real-world validity timestamp (`as_of`, Schema v10).
+    pub as_of: Option<String>,
+    /// Optional transaction/system timestamp (`known_at`, reconstructing candidates via `node_version`, Schema v10).
+    pub known_at: Option<String>,
 }
 
 impl RecallOpts {
     pub fn text_only(limit: usize) -> Self {
-        Self { limit, kind: None, mode: RecallMode::TextOnly, usage_weight: None, layers: None }
+        Self { limit, kind: None, mode: RecallMode::TextOnly, usage_weight: None, layers: None, as_of: None, known_at: None }
     }
 
     pub fn hybrid(limit: usize) -> Self {
-        Self { limit, kind: None, mode: RecallMode::Hybrid, usage_weight: None, layers: None }
+        Self { limit, kind: None, mode: RecallMode::Hybrid, usage_weight: None, layers: None, as_of: None, known_at: None }
     }
 
     pub fn semantic_only(limit: usize) -> Self {
-        Self { limit, kind: None, mode: RecallMode::SemanticOnly, usage_weight: None, layers: None }
+        Self { limit, kind: None, mode: RecallMode::SemanticOnly, usage_weight: None, layers: None, as_of: None, known_at: None }
     }
 
     pub fn kind(mut self, kind: impl Into<String>) -> Self {
@@ -749,6 +1190,26 @@ impl RecallOpts {
 
     pub fn layers_opt(mut self, layers: Option<Vec<String>>) -> Self {
         self.layers = layers;
+        self
+    }
+
+    pub fn as_of(mut self, ts: impl Into<String>) -> Self {
+        self.as_of = Some(ts.into());
+        self
+    }
+
+    pub fn as_of_opt(mut self, ts: Option<String>) -> Self {
+        self.as_of = ts;
+        self
+    }
+
+    pub fn known_at(mut self, ts: impl Into<String>) -> Self {
+        self.known_at = Some(ts.into());
+        self
+    }
+
+    pub fn known_at_opt(mut self, ts: Option<String>) -> Self {
+        self.known_at = ts;
         self
     }
 }
@@ -860,6 +1321,8 @@ pub struct ResolvedEdgeRow {
     pub valid_from: Option<String>,
     pub valid_until: Option<String>,
     pub layer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<serde_json::Value>,
 }
 
 /// Metadata describing an overlay layer within a namespace (`layer_meta` table).
@@ -985,6 +1448,22 @@ pub struct RelationAliasRow {
     pub canonical_label: String,
 }
 
+/// Reversible content-node alias entry (`alias_id -> canonical_id`, Schema v10).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct NodeAliasRow {
+    pub alias_id: String,
+    pub canonical_id: String,
+    pub alias_label: String,
+    pub canonical_label: String,
+    #[serde(default)]
+    pub source_id: Option<String>,
+    #[serde(default)]
+    pub judge_p: Option<f64>,
+    #[serde(default)]
+    pub decision_id: Option<String>,
+    pub created_at: String,
+}
+
 /// Relation inverse pair (`rel_a <-> rel_b`).
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct RelationInverseRow {
@@ -1031,6 +1510,8 @@ pub struct NamespaceStats {
     pub label_tags: i64,
     pub untagged_relations: i64,
     pub confirmed_edges: i64,
+    #[serde(default)]
+    pub tentative_edges: i64,
     pub proposed_edges: i64,
     pub unjudged_edges: i64,
     pub rejected_edges: i64,

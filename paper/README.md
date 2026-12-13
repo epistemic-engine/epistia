@@ -1,37 +1,47 @@
 # Epistia Preprint: Calibrated Decision Models for Knowledge Graphs
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090814.svg)](https://doi.org/10.5281/zenodo.25090814)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090813.svg)](https://doi.org/10.5281/zenodo.25090813)
 
 **Title:** *Calibrated Decision Models for Edge Verification, Retrieval, and Open-World Claim Evaluation in Knowledge Graphs*  
 **Author:** Friso ten Bosch ([ORCID: 0009-0009-7092-2557](https://orcid.org/0009-0009-7092-2557))  
-**Published Preprint (Zenodo v1):** [https://doi.org/10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) (Concept DOI: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813))  
-**Compiled PDF:** [`main.pdf`](main.pdf) (12 pages, two-column)  
-**arXiv Upload Bundle:** [`arxiv_submission.tar.gz`](arxiv_submission.tar.gz)
+**Concept DOI (all versions):** [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813)
+
+| Version | Status | Files |
+|---|---|---|
+| **v2** (this directory) | Working draft, not yet uploaded to Zenodo | [`main.tex`](main.tex), [`main.pdf`](main.pdf) |
+| **v1** | Published 2026-12-11 — [10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) | frozen in [`v1/`](v1/) |
+
+## What changed in v2
+
+- **NLI cross-encoder baselines** (DeBERTa-v3-L NLI, MiniCheck-RoBERTa-L, MiniCheck-DeBERTa-L) on Task 1 (with source-paper context parity + bare-quote ablation), 3A, 3B and SciFact (simplex-consistent 3-way chunks + binary `SUPPORT` reporting) — see [`../benchmarks/nli_baselines/`](../benchmarks/nli_baselines/).
+- **Statistics:** Wilson score 95% CIs for binomial proportions, 10,000-resample percentile bootstrap CIs for AUROC/Brier/Macro-F1, exact item-/model-level sign tests for Task 2 (avoiding pseudoreplication), and exact McNemar tests with Holm–Bonferroni adjustment for Task 3A ([`compute_stats.py`](compute_stats.py)).
+- **Aligned weak-link equation** (Eq. 3 matches the tentative-only product rule in `epistia/src/reason.rs`).
+- **Explicit disclosure** of development vs. evaluation data, confounders in the full-corpus case study, and generator/judge overlap in the LoCoMo QA experiment.
+- **Shorter abstract** (1,694 plain chars, arXiv-compliant) framing the thesis around calibration, selective coverage, operator flexibility, and cost gating.
 
 ## Contents
 
-- `main.tex` — LaTeX manuscript (standard `article` two-column + `tikz` / `pgfplots` / `booktabs` / `hyperref`).
-- `references.bib` — 23 BibTeX entries (all cited; pre-compiled into `main.bbl` for arXiv).
-- `gen_figures_and_tables.py` — Deterministically generates all LaTeX tables and native PGFPlots figures in `generated/` directly from [`../benchmarks/decision_eval/summary.json`](../benchmarks/decision_eval/summary.json), [`../benchmarks/public_eval/`](../benchmarks/public_eval/) (`scifact/summary.json`, `locomo/summary.json`, `locomo/qa_summary.json`), and raw `results/*.json`.
-- `generated/` — Auto-generated LaTeX tables (`tab_task1.tex`, `tab_task2.tex`, `tab_task3.tex`, `tab_public_eval.tex`) and vector figures (`fig_pareto_corrob.tex`, `fig_choice_ablation.tex`, `fig_open_world.tex`).
-- `../benchmarks/meta_eval_5papers/` — End-to-end 20-query Open-World meta-evaluation benchmark (`bench_20_tests.py`) and 4-way component ablation (`run_component_ablation.py`) reported in Table 4 and Section 5.4.
-- `main.pdf` — Ready-to-read compiled preprint.
-- `arxiv_submission.tar.gz` — Self-contained arXiv source package (`main.tex`, `main.bbl`, `references.bib`, `generated/*.tex`).
+- `main.tex` — LaTeX manuscript (v2).
+- `references.bib` — BibTeX entries (pre-compiled into `main.bbl` for arXiv).
+- `gen_figures_and_tables.py` — Generates all tables and PGFPlots figures in `generated/` from the raw benchmark results (`../benchmarks/decision_eval/`, `../benchmarks/public_eval/`, `../benchmarks/nli_baselines/`).
+- `compute_stats.py` — Bootstrap CIs and paired tests → `generated/stats.json`, `generated/tab_stats.tex`, `generated/tab_ci_models.tex`.
+- `generated/` — Auto-generated LaTeX tables and figures.
+- `../benchmarks/meta_eval_5papers/` — 20-query suite and component ablation (development case study, Table 4).
+- `v1/` — Frozen v1 sources and PDF exactly as published on Zenodo.
 
 ## Rebuilding from Scratch
 
 ```bash
-# 1. (Optional) Regenerate tables & PGFPlots figures from benchmark results
+# 1. (Optional) Re-run the local NLI baselines (CPU, ~10 min) — see ../benchmarks/nli_baselines/README.md
+# 2. Regenerate tables, figures and statistics
 python3 paper/gen_figures_and_tables.py
+python3 paper/compute_stats.py
 
-# 2. Compile PDF with Tectonic (recommended — single command, handles BibTeX automatically)
+# 3. Compile with Tectonic
 cd paper && tectonic main.tex
-
-# Or with standard TeX Live:
-cd paper && pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex
 ```
 
-## Submitting to arXiv / Zenodo
+## Submitting
 
-- **arXiv (`cs.AI`, cross-list `cs.CL`, `cs.DB`):** Upload [`arxiv_submission.tar.gz`](arxiv_submission.tar.gz) directly. Because `main.bbl` is included and all figures are native TikZ/PGFPlots vector code, arXiv compiles cleanly without external image assets or BibTeX execution issues.
-- **Zenodo (published):** [https://doi.org/10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) (concept DOI: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813)).
+- **arXiv (`cs.AI`, cross-list `cs.CL`, `cs.DB`):** upload `arxiv_submission.tar.gz` (contains `main.tex`, `main.bbl`, `references.bib`, `generated/*.tex`).
+- **Zenodo:** upload v2 as a *new version* of the existing record so it shares the concept DOI `10.5281/zenodo.25090813`.

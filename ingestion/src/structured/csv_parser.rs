@@ -361,6 +361,7 @@ pub(crate) fn build_tabular_version(
                     section: Some(gval),
                     quote: None,
                     note: None,
+                    props: None,
                 });
             }
         } else {
@@ -435,6 +436,7 @@ pub(crate) fn build_tabular_version(
                 section: Some(format!("row_{}", idx + 1)),
                 quote: None,
                 note: None,
+                props: None,
             });
         }
     } else {

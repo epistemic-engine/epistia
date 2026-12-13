@@ -30,11 +30,11 @@ CREATE INDEX node_ns_kind ON node(namespace, kind);
 -- so renaming a node never touches an edge (D42). NULL slugs are allowed many.
 CREATE UNIQUE INDEX node_ns_slug ON node(namespace, slug);
 
--- text arm: external content, so body is not stored twice
+-- text arm: external content, so body is not stored twice (language-neutral unicode61)
 CREATE VIRTUAL TABLE node_fts USING fts5(
   label, body,
   content='node', content_rowid='rowid',
-  tokenize='porter unicode61'
+  tokenize='unicode61 remove_diacritics 2'
 );
 
 -- semantic arm: created lazily once embedding_dim is known.

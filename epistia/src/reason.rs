@@ -433,6 +433,7 @@ async fn build_p2_call(
     group: &[Hit],
     hops: u8,
     as_of: Option<&str>,
+    known_at: Option<&str>,
     min_tentative_p: Option<f32>,
     layers: Option<&[String]>,
     caps: &crate::judge::JudgeCaps,
@@ -447,8 +448,7 @@ async fn build_p2_call(
 
     let query_exact_ids: Vec<String> = store
         .find_exact_label_matches(ns, query, 4)
-        .await
-        .unwrap_or_default()
+        .await?
         .into_iter()
         .map(|(id, _)| id)
         .collect();
@@ -472,6 +472,7 @@ async fn build_p2_call(
                 .bidirectional(true)
                 .min_tentative_p(min_tentative_p)
                 .as_of_opt(as_of.map(str::to_string))
+                .known_at_opt(known_at.map(str::to_string))
                 .layers_opt(layers.map(|ls| ls.to_vec())),
             &Decay::default(),
         )
@@ -678,18 +679,17 @@ async fn promote_ppr_candidates(
     kind_filter: Option<&str>,
     limit: usize,
     as_of: Option<&str>,
+    known_at: Option<&str>,
     min_tentative_p: Option<f32>,
     layers: Option<&[String]>,
-) -> Vec<Hit> {
+) -> Result<Vec<Hit>> {
     let mut seed_seen: HashSet<String> = HashSet::new();
     let mut exact_seed_ids: Vec<String> = Vec::new();
     let mut ppr_seeds: Vec<String> = Vec::new();
-    if let Ok(exact) = store.find_exact_label_matches(ns, query, 6).await {
-        for (id, _) in exact {
-            if seed_seen.insert(id.clone()) {
-                exact_seed_ids.push(id.clone());
-                ppr_seeds.push(id);
-            }
+    for (id, _) in store.find_exact_label_matches(ns, query, 6).await? {
+        if seed_seen.insert(id.clone()) {
+            exact_seed_ids.push(id.clone());
+            ppr_seeds.push(id);
         }
     }
     for h in raw_hits.iter().take(6) {
@@ -698,7 +698,7 @@ async fn promote_ppr_candidates(
         }
     }
     if ppr_seeds.is_empty() {
-        return hits;
+        return Ok(hits);
     }
 
     // Direct 1-hop neighbors of exact query-matched targets (e.g. all systems sharing a
@@ -707,7 +707,7 @@ async fn promote_ppr_candidates(
     let mut direct_target_neighbors: Vec<Hit> = Vec::new();
     if !exact_seed_ids.is_empty() {
         let exact_set: HashSet<&str> = exact_seed_ids.iter().map(String::as_str).collect();
-        if let Ok(sub1) = store
+        let sub1 = store
             .expand(
                 ns,
                 &ExpandOpts::from(&exact_seed_ids)
@@ -715,37 +715,34 @@ async fn promote_ppr_candidates(
                     .bidirectional(true)
                     .min_tentative_p(min_tentative_p)
                     .as_of_opt(as_of.map(str::to_string))
+                    .known_at_opt(known_at.map(str::to_string))
                     .layers_opt(layers.map(|ls| ls.to_vec())),
                 &Decay::default(),
             )
-            .await
-        {
-            let nb_ids: Vec<String> = sub1
-                .nodes
-                .iter()
-                .filter(|n| !exact_set.contains(n.id.as_str()))
-                .map(|n| n.id.clone())
-                .collect();
-            if !nb_ids.is_empty() {
-                if let Ok(nb_nodes) = store.nodes_by_ids(ns, &nb_ids).await {
-                    for n in nb_nodes {
-                        let Some(id) = n.id else { continue };
-                        let kind_ok = match kind_filter {
-                            Some(k) => kind_matches_filter(&n.kind, k),
-                            None => structural_role(&n.kind) == "topic",
-                        };
-                        if kind_ok {
-                            direct_target_neighbors.push(Hit {
-                                id,
-                                label: n.label,
-                                kind: n.kind,
-                                rank: 1,
-                                rrf: 0.0,
-                                via: crate::model::HitSource::Text,
-                                p_relevant: None,
-                            });
-                        }
-                    }
+            .await?;
+        let nb_ids: Vec<String> = sub1
+            .nodes
+            .iter()
+            .filter(|n| !exact_set.contains(n.id.as_str()))
+            .map(|n| n.id.clone())
+            .collect();
+        if !nb_ids.is_empty() {
+            for n in store.nodes_by_ids(ns, &nb_ids).await? {
+                let Some(id) = n.id else { continue };
+                let kind_ok = match kind_filter {
+                    Some(k) => kind_matches_filter(&n.kind, k),
+                    None => structural_role(&n.kind) == "topic",
+                };
+                if kind_ok {
+                    direct_target_neighbors.push(Hit {
+                        id,
+                        label: n.label,
+                        kind: n.kind,
+                        rank: 1,
+                        rrf: 0.0,
+                        via: crate::model::HitSource::Text,
+                        p_relevant: None,
+                    });
                 }
             }
         }
@@ -758,12 +755,11 @@ async fn promote_ppr_candidates(
         .bidirectional(true)
         .min_tentative_p(min_tentative_p)
         .as_of_opt(as_of.map(str::to_string))
+        .known_at_opt(known_at.map(str::to_string))
         .layers_opt(layers.map(|ls| ls.to_vec()));
-    let Ok(ppr) = store.ppr_rank(ns, &ppr_opts, &Decay::default()).await else {
-        return hits;
-    };
+    let ppr = store.ppr_rank(ns, &ppr_opts, &Decay::default()).await?;
     if ppr.hits.is_empty() && direct_target_neighbors.is_empty() {
-        return hits;
+        return Ok(hits);
     }
     let ppr_score_by_id: HashMap<&str, f32> = ppr
         .hits
@@ -874,7 +870,7 @@ async fn promote_ppr_candidates(
             }
         }
     }
-    hits
+    Ok(hits)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -906,7 +902,10 @@ pub async fn reason_query_with_kind(
                     ns,
                     query,
                     &v[0],
-                    &RecallOpts::hybrid(overfetch).layers_opt(opts.layers.clone()),
+                    &RecallOpts::hybrid(overfetch)
+                        .layers_opt(opts.layers.clone())
+                        .as_of_opt(opts.as_of.clone())
+                        .known_at_opt(opts.known_at.clone()),
                 )
                 .await?;
             let h = if let Some(k) = kind_filter {
@@ -925,10 +924,11 @@ pub async fn reason_query_with_kind(
                     Some(k),
                     limit,
                     opts.as_of.as_deref(),
+                    opts.known_at.as_deref(),
                     opts.min_tentative_p,
                     opts.layers.as_deref(),
                 )
-                .await;
+                .await?;
                 if matched.is_empty() {
                     raw.into_iter().take(limit).collect()
                 } else {
@@ -944,10 +944,11 @@ pub async fn reason_query_with_kind(
                     None,
                     limit,
                     opts.as_of.as_deref(),
+                    opts.known_at.as_deref(),
                     opts.min_tentative_p,
                     opts.layers.as_deref(),
                 )
-                .await
+                .await?
             };
             h
         }
@@ -956,7 +957,10 @@ pub async fn reason_query_with_kind(
                 .recall_text(
                     ns,
                     query,
-                    &RecallOpts::text_only(overfetch).layers_opt(opts.layers.clone()),
+                    &RecallOpts::text_only(overfetch)
+                        .layers_opt(opts.layers.clone())
+                        .as_of_opt(opts.as_of.clone())
+                        .known_at_opt(opts.known_at.clone()),
                 )
                 .await?;
             let h = if let Some(k) = kind_filter {
@@ -975,10 +979,11 @@ pub async fn reason_query_with_kind(
                     Some(k),
                     limit,
                     opts.as_of.as_deref(),
+                    opts.known_at.as_deref(),
                     opts.min_tentative_p,
                     opts.layers.as_deref(),
                 )
-                .await;
+                .await?;
                 if matched.is_empty() {
                     raw.into_iter().take(limit).collect()
                 } else {
@@ -994,10 +999,11 @@ pub async fn reason_query_with_kind(
                     None,
                     limit,
                     opts.as_of.as_deref(),
+                    opts.known_at.as_deref(),
                     opts.min_tentative_p,
                     opts.layers.as_deref(),
                 )
-                .await
+                .await?
             };
             h
         }
@@ -1023,6 +1029,7 @@ pub async fn reason_query_with_kind(
                 &pool,
                 hops,
                 opts.as_of.as_deref(),
+                opts.known_at.as_deref(),
                 opts.min_tentative_p,
                 opts.layers.as_deref(),
                 &caps,
@@ -1054,6 +1061,7 @@ pub async fn reason_query_with_kind(
                 &group,
                 hops,
                 opts.as_of.as_deref(),
+                opts.known_at.as_deref(),
                 opts.min_tentative_p,
                 opts.layers.as_deref(),
                 &caps,
@@ -1133,6 +1141,7 @@ pub async fn reason_query_with_kind(
         &pool,
         hops,
         opts.as_of.as_deref(),
+        opts.known_at.as_deref(),
         opts.min_tentative_p,
         opts.layers.as_deref(),
         &caps,
@@ -1501,8 +1510,8 @@ async fn entail_set(
     for e in edges {
         let rows = ev_map.get(&e.id).map(Vec::as_slice).unwrap_or(&[]);
         if rows.is_empty() {
-            // Legacy edge without `edge_evidence`: only judge if still `proposed`
-            if e.status == "proposed" {
+            // Legacy edge without `edge_evidence`: only judge if still `proposed` or `tentative`
+            if matches!(e.status.as_str(), "proposed" | "tentative") {
                 let qid = e.id.clone();
                 let section = edge_section(e.evidence.as_deref());
                 let quote = edge_quote(e.evidence.as_deref());
@@ -1520,11 +1529,11 @@ async fn entail_set(
         }
         let unjudged: Vec<&crate::model::EdgeEvidenceRow> =
             rows.iter().filter(|r| r.judge_p.is_none()).collect();
-        // If every evidence row is already judged (e.g. re-judging a proposed edge via UI),
-        // re-evaluate all rows only when the edge itself is still `proposed`.
+        // If every evidence row is already judged (e.g. re-judging a tentative/proposed edge via UI),
+        // re-evaluate all rows only when the edge itself is still `proposed` or `tentative`.
         let to_eval: Vec<&crate::model::EdgeEvidenceRow> = if !unjudged.is_empty() {
             unjudged
-        } else if e.status == "proposed" {
+        } else if matches!(e.status.as_str(), "proposed" | "tentative") {
             rows.iter().collect()
         } else {
             continue;
@@ -1632,6 +1641,11 @@ async fn entail_set(
                     });
                     if let Some(note) = edge_note(ce.evidence.as_deref()) {
                         ce_json["note"] = json!(note);
+                    }
+                    if let Some(props) = &ce.props {
+                        if props.as_object().is_some_and(|m| !m.is_empty()) {
+                            ce_json["qualifiers"] = props.clone();
+                        }
                     }
                     context_edges.insert(ce.id.clone(), ce_json);
                 }
@@ -1770,7 +1784,7 @@ async fn entail_set(
                 } else {
                     // Legacy path (no `edge_evidence` row): direct D39 policy
                     let status = match a.gate {
-                        Gate::BelowMargin => EdgeStatus::Proposed,
+                        Gate::BelowMargin => EdgeStatus::Tentative,
                         Gate::Accepted if p_true > 0.5 => EdgeStatus::Confirmed,
                         Gate::Accepted => EdgeStatus::Rejected,
                     };
@@ -1964,7 +1978,7 @@ pub async fn entail_claims_batch_focused(
     // Preload explicit priority bridge edges (if any) once per call.
     let mut priority_rows: Vec<EdgeRow> = Vec::new();
     for eid in priority_edge_ids {
-        if let Ok(Some(er)) = store.get_edge(ns, eid).await {
+        if let Some(er) = store.get_edge(ns, eid).await? {
             if er.status == "confirmed" {
                 priority_rows.push(er);
             }
@@ -1993,6 +2007,7 @@ pub async fn entail_claims_batch_focused(
             note: Option<String>,
             valid_from: Option<String>,
             valid_until: Option<String>,
+            props: Option<Value>,
             is_priority: bool,
         }
 
@@ -2012,6 +2027,7 @@ pub async fn entail_claims_batch_focused(
                     note: extract_edge_note(pr.evidence.as_deref()),
                     valid_from: pr.valid_from.clone(),
                     valid_until: pr.valid_until.clone(),
+                    props: pr.props.clone(),
                     is_priority: true,
                 },
             );
@@ -2026,6 +2042,7 @@ pub async fn entail_claims_batch_focused(
                         .bidirectional(true)
                         .min_tentative_p(opts.min_tentative_p)
                         .as_of_opt(opts.as_of.clone())
+                        .known_at_opt(opts.known_at.clone())
                         .layers_opt(opts.layers.clone()),
                     &Decay::default(),
                 )
@@ -2036,9 +2053,7 @@ pub async fn entail_claims_batch_focused(
                 }
                 let note = store
                     .get_edge(ns, &e.id)
-                    .await
-                    .ok()
-                    .flatten()
+                    .await?
                     .and_then(|er| extract_edge_note(er.evidence.as_deref()));
                 let is_priority = priority_set.contains(&e.id);
                 let id = e.id.clone();
@@ -2056,6 +2071,7 @@ pub async fn entail_claims_batch_focused(
                         note,
                         valid_from: e.valid_from,
                         valid_until: e.valid_until,
+                        props: e.props,
                         is_priority,
                     },
                 );
@@ -2184,6 +2200,11 @@ pub async fn entail_claims_batch_focused(
                 if let Some(vu) = &e.valid_until {
                     obj.insert("valid_until".into(), json!(vu));
                 }
+                if let Some(props) = &e.props {
+                    if props.as_object().is_some_and(|m| !m.is_empty()) {
+                        obj.insert("qualifiers".into(), props.clone());
+                    }
+                }
                 obj.insert("status".into(), json!(e.status));
                 obj.insert(
                     "certainty".into(),
@@ -2301,7 +2322,7 @@ pub async fn grade_path(
         let edges = store.edges_between(ns, &pair[0], &pair[1]).await?;
         let mut rels: Vec<Value> = Vec::new();
         for e in &edges {
-            if let Ok(Some(r)) = store.get_node(ns, &e.rel_id).await {
+            if let Some(r) = store.get_node(ns, &e.rel_id).await? {
                 let mut rel_obj = json!({
                     "label": r.label,
                     "body": r.body,
@@ -2396,6 +2417,11 @@ pub async fn contradict(
         if let Some(vu) = &e.valid_until {
             obj["valid_until"] = json!(vu);
         }
+        if let Some(props) = &e.props {
+            if props.as_object().is_some_and(|m| !m.is_empty()) {
+                obj["qualifiers"] = props.clone();
+            }
+        }
         Ok(obj)
     }
     let state = json!({"edge_a": describe_edge(store, ns, &ea).await?, "edge_b": describe_edge(store, ns, &eb).await?});
@@ -2442,6 +2468,11 @@ fn build_contradict_edge_desc(
     }
     if let Some(vu) = &e.valid_until {
         obj["valid_until"] = json!(vu);
+    }
+    if let Some(props) = &e.props {
+        if props.as_object().is_some_and(|m| !m.is_empty()) {
+            obj["qualifiers"] = props.clone();
+        }
     }
     obj
 }
@@ -2663,6 +2694,7 @@ mod tests {
             valid_from: None,
             valid_until: None,
             layer: crate::model::DEFAULT_LAYER.into(),
+            props: None,
         }
     }
 

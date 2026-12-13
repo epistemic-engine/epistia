@@ -28,12 +28,12 @@ use crate::graph::{Decay, ExpandOpts, PprOpts, PprResult, Subgraph};
 use crate::judge::JudgeCaps;
 use crate::model::{
     BatchOp, BatchReport, CommunityEdge, ContradictionDetail, Decision, DecisionRecord,
-    DecisionSummary, Edge, EdgeEvidenceInput, EdgeEvidenceRow, EdgeRow, EdgeStatus, EdgeUsage,
-    EntityConnectivity, ExistingEdgeMatch, GlobalUsageSummary, Hit, LayerImportReport, LayerInfo,
-    LayerMeta, LayerSnapshot, NamespaceStats, Node, NodeFilter, NodeMention, NodeSummary,
-    NodeUpdate, NodeUsage, RecallOpts, RelationAliasRow, RelationCount, RelationInverseRow,
-    RelationTag, ResolvedEdgeRow, RestoreOutcome, SharedTargetGroup, SourceSpan,
-    TaggedRelationMember,
+    DecisionSummary, Edge, EdgeEvidenceInput, EdgeEvidenceRow, EdgeHistoryRow, EdgeRow, EdgeStatus,
+    EdgeUsage, EntityConnectivity, ExistingEdgeMatch, GlobalUsageSummary, Hit, LayerImportReport,
+    LayerInfo, LayerMeta, LayerSnapshot, NamespaceStats, Node, NodeFilter, NodeMention,
+    NodeSummary, NodeUpdate, NodeUsage, NodeVersion, RecallOpts, RelationAliasRow, RelationCount,
+    RelationInverseRow, RelationTag, ResolvedEdgeRow, RestoreOutcome, SharedTargetGroup,
+    SourceSpan, TaggedRelationMember,
 };
 
 use super::GraphStore;
@@ -90,14 +90,62 @@ impl PostgresStore {
 
     async fn ensure_schema(&self) -> Result<()> {
         let client = self.client().await?;
+        // Upgrade-safe v10 pre-steps on existing v9 databases before running `SCHEMA_SQL`:
+        // `CREATE TABLE IF NOT EXISTS` does not add new columns, and `CREATE OR REPLACE VIEW`
+        // rejects altered column lists without dropping the views first.
+        let has_edge_table: bool = client
+            .query_one(
+                "SELECT EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_schema = current_schema() AND table_name = 'edge'
+                 )",
+                &[],
+            )
+            .await
+            .map_err(pg_err)?
+            .get(0);
+        if has_edge_table {
+            client
+                .batch_execute(
+                    "ALTER TABLE node ADD COLUMN IF NOT EXISTS valid_from TEXT;
+                     ALTER TABLE node ADD COLUMN IF NOT EXISTS valid_until TEXT;
+                     ALTER TABLE edge ADD COLUMN IF NOT EXISTS props JSONB;
+                     ALTER TABLE edge ADD COLUMN IF NOT EXISTS judged_at TEXT;
+                     ALTER TABLE edge ADD COLUMN IF NOT EXISTS superseded_at TEXT;
+                     DROP VIEW IF EXISTS edge_traversable;
+                     DROP VIEW IF EXISTS edge_resolved;",
+                )
+                .await
+                .map_err(|e| Error::Postgres(format!("v10 pre-migration failed: {e}")))?;
+        }
         client
             .batch_execute(SCHEMA_SQL)
             .await
             .map_err(|e| Error::Postgres(format!("schema migration failed: {e}")))?;
+        // Idempotent v10 backfills: explicit `tentative`, `superseded_at`, and `judged_at`.
+        client
+            .batch_execute(
+                "UPDATE edge SET status = 'tentative'
+                 WHERE status = 'proposed' AND judge_p IS NOT NULL;
+                 UPDATE edge
+                 SET superseded_at = COALESCE(
+                   CASE WHEN evidence IS NOT NULL AND evidence LIKE '{%' THEN (evidence::jsonb #>> '{superseded,at}') END,
+                   created_at
+                 )
+                 WHERE status = 'superseded' AND superseded_at IS NULL;
+                 UPDATE edge
+                 SET judged_at = COALESCE(
+                   (SELECT MAX(ee.judged_at) FROM edge_evidence ee WHERE ee.edge_id = edge.id AND ee.judged_at IS NOT NULL),
+                   created_at
+                 )
+                 WHERE judge_p IS NOT NULL AND judged_at IS NULL;",
+            )
+            .await
+            .map_err(pg_err)?;
         client
             .execute(
-                "INSERT INTO meta(key, value) VALUES ('schema_version', '9')
-                 ON CONFLICT(key) DO UPDATE SET value = '9'",
+                "INSERT INTO meta(key, value) VALUES ('schema_version', '10')
+                 ON CONFLICT(key) DO UPDATE SET value = '10'",
                 &[],
             )
             .await
@@ -235,6 +283,8 @@ pub(crate) fn node_from_row(r: &tokio_postgres::Row) -> Node {
         layer: r.get(7),
         props: r.get(8),
         deleted_at: r.get(9),
+        valid_from: r.get(10),
+        valid_until: r.get(11),
     }
 }
 
@@ -251,6 +301,7 @@ pub(crate) fn edge_from_row(r: &tokio_postgres::Row) -> EdgeRow {
         valid_from: r.get(8),
         valid_until: r.get(9),
         layer: r.get(10),
+        props: r.get(11),
     }
 }
 
@@ -276,6 +327,7 @@ pub(crate) fn resolved_edge_from_row(r: &tokio_postgres::Row) -> ResolvedEdgeRow
         valid_from: r.get(17),
         valid_until: r.get(18),
         layer: r.get(19),
+        props: r.get(20),
     }
 }
 
@@ -338,6 +390,24 @@ impl GraphStore for PostgresStore {
         self.pg_get_node_by_slug(namespace, slug).await
     }
 
+    async fn get_node_at(
+        &self,
+        namespace: &str,
+        id: &str,
+        as_of: Option<&str>,
+        known_at: Option<&str>,
+    ) -> Result<Option<Node>> {
+        self.pg_get_node_at(namespace, id, as_of, known_at).await
+    }
+
+    async fn node_history(&self, namespace: &str, id: &str) -> Result<Vec<NodeVersion>> {
+        self.pg_node_history(namespace, id).await
+    }
+
+    async fn edge_history(&self, namespace: &str, edge_id: &str) -> Result<Vec<EdgeHistoryRow>> {
+        self.pg_edge_history(namespace, edge_id).await
+    }
+
     async fn node_exists(&self, namespace: &str, id: &str) -> Result<bool> {
         self.pg_node_exists(namespace, id).await
     }
@@ -375,6 +445,35 @@ impl GraphStore for PostgresStore {
 
     async fn apply_batch(&self, namespace: &str, ops: Vec<BatchOp>) -> Result<BatchReport> {
         self.pg_apply_batch(namespace, ops).await
+    }
+
+    async fn alias_node(
+        &self,
+        namespace: &str,
+        alias_id: &str,
+        canonical_id: &str,
+        source_id: Option<&str>,
+        judge_p: Option<f64>,
+        decision_id: Option<&str>,
+    ) -> Result<()> {
+        self.pg_alias_node(namespace, alias_id, canonical_id, source_id, judge_p, decision_id)
+            .await
+    }
+
+    async fn unalias_node(&self, namespace: &str, alias_id: &str) -> Result<bool> {
+        self.pg_unalias_node(namespace, alias_id).await
+    }
+
+    async fn list_node_aliases(
+        &self,
+        namespace: &str,
+        canonical_id: Option<&str>,
+    ) -> Result<Vec<crate::model::NodeAliasRow>> {
+        self.pg_list_node_aliases(namespace, canonical_id).await
+    }
+
+    async fn resolve_canonical_node_id(&self, namespace: &str, id: &str) -> Result<String> {
+        self.pg_resolve_canonical_node_id(namespace, id).await
     }
 
     async fn edges_for_nodes_raw(
@@ -620,6 +719,18 @@ impl GraphStore for PostgresStore {
 
     async fn get_edge(&self, namespace: &str, id: &str) -> Result<Option<EdgeRow>> {
         self.pg_get_edge(namespace, id).await
+    }
+
+    async fn update_edge(&self, namespace: &str, id: &str, u: &crate::model::EdgeUpdate) -> Result<bool> {
+        self.pg_update_edge(namespace, id, u).await
+    }
+
+    async fn query_edges(
+        &self,
+        namespace: &str,
+        filter: &crate::model::EdgeFilter,
+    ) -> Result<Vec<ResolvedEdgeRow>> {
+        self.pg_query_edges(namespace, filter).await
     }
 
     async fn has_active_edge(

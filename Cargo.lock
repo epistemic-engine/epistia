@@ -326,7 +326,7 @@ dependencies = [
 
 [[package]]
 name = "epistia"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "deadpool-postgres",
@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-ask"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "epistia",
@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-convert"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "reqwest",
@@ -372,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-examples"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -387,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-ingest"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "csv",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-manage"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "epistia",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-mcp"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "epistia-view"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "axum",

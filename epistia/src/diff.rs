@@ -22,7 +22,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
-use crate::model::{Edge, EdgeEvidenceInput, EdgeStatus, Node, NodeUpdate, PropsPatch};
+use crate::model::{Edge, EdgeEvidenceInput, EdgeStatus, EdgeUpdate, Node, NodeUpdate, PropsPatch};
 use crate::temporal::normalize_timestamp;
 use crate::Epistia;
 
@@ -63,6 +63,9 @@ pub struct VersionedEdgeSpec {
     pub quote: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// Optional structured edge qualifiers stored in `edge.props` (Schema v10).
+    #[serde(default)]
+    pub props: Option<Value>,
 }
 
 fn default_confirmed() -> EdgeStatus {
@@ -107,6 +110,8 @@ pub struct DiffReport {
     pub nodes_unchanged: usize,
     pub edges_added: usize,
     pub edges_unchanged: usize,
+    #[serde(default)]
+    pub edges_props_updated: usize,
     pub edges_superseded: usize,
     pub edges_recomputed: usize,
     /// Unique IDs of created/updated nodes plus endpoints of added/superseded edges.
@@ -167,6 +172,7 @@ pub async fn diff_upsert_source(
                 nodes_unchanged: input.nodes.len(),
                 edges_added: 0,
                 edges_unchanged: input.edges.len(),
+                edges_props_updated: 0,
                 edges_superseded: 0,
                 edges_recomputed: 0,
                 affected_node_ids: Vec::new(),
@@ -278,6 +284,7 @@ pub async fn diff_upsert_source(
         section: Option<String>,
         quote: Option<String>,
         note: Option<String>,
+        props: Option<Value>,
     }
 
     let mut desired_edges: Vec<ResolvedDesiredEdge> = Vec::with_capacity(input.edges.len());
@@ -287,6 +294,9 @@ pub async fn diff_upsert_source(
         let rel_label = es.rel_label.trim().to_string();
         if rel_label.is_empty() {
             return Err(Error::Other("VersionedEdgeSpec.rel_label must not be empty".into()));
+        }
+        if let Some(p) = &es.props {
+            crate::model::validate_props_object(p)?;
         }
         desired_edges.push(ResolvedDesiredEdge {
             src_id,
@@ -301,12 +311,14 @@ pub async fn diff_upsert_source(
             section: es.section.clone(),
             quote: es.quote.clone(),
             note: es.note.clone(),
+            props: es.props.clone(),
         });
     }
 
     // 3. Diff against previous version's active edges in `(ns, layer)`
     let mut matched_desired: HashSet<usize> = HashSet::new();
     let mut edges_unchanged = 0usize;
+    let mut edges_props_updated = 0usize;
     let mut edges_superseded = 0usize;
     let mut edges_recomputed = 0usize;
     let mut superseded_edge_ids: Vec<String> = Vec::new();
@@ -314,7 +326,11 @@ pub async fn diff_upsert_source(
     if let Some(prev_sid) = &previous_source_id {
         let active_edges = epistia
             .store()
-            .resolved_edges(&ns, &[EdgeStatus::Confirmed, EdgeStatus::Proposed], None)
+            .resolved_edges(
+                &ns,
+                &[EdgeStatus::Confirmed, EdgeStatus::Tentative, EdgeStatus::Proposed],
+                None,
+            )
             .await?;
         let layer_edges: Vec<_> = active_edges
             .into_iter()
@@ -384,7 +400,17 @@ pub async fn diff_upsert_source(
                         },
                     )
                     .await?;
-                edges_unchanged += 1;
+                if e.props != de.props {
+                    epistia
+                        .store()
+                        .update_edge(&ns, &e.id, &EdgeUpdate::replace_props(de.props.clone()))
+                        .await?;
+                    edges_props_updated += 1;
+                    push_unique(&mut affected_node_ids, &mut seen_affected, &e.src);
+                    push_unique(&mut affected_node_ids, &mut seen_affected, &e.dst);
+                } else {
+                    edges_unchanged += 1;
+                }
             } else {
                 let has_other_source = ev_rows.iter().any(|r| r.source_id != *prev_sid);
                 if !has_other_source {
@@ -441,6 +467,7 @@ pub async fn diff_upsert_source(
             .layer(&layer)
             .valid_from(&effective_at);
         edge.status = de.status;
+        edge.props = de.props;
         if de.quote.is_some() || de.note.is_some() {
             edge.evidence = Some(
                 serde_json::json!({
@@ -484,6 +511,7 @@ pub async fn diff_upsert_source(
         nodes_unchanged,
         edges_added,
         edges_unchanged,
+        edges_props_updated,
         edges_superseded,
         edges_recomputed,
         affected_node_ids,
@@ -600,6 +628,7 @@ mod tests {
                     section: Some("s1".into()),
                     quote: Some("A links to B".into()),
                     note: None,
+                    props: Some(serde_json::json!({"scope": "v1"})),
                 },
                 VersionedEdgeSpec {
                     src_slug: "n-a".into(),
@@ -610,6 +639,7 @@ mod tests {
                     section: Some("s1".into()),
                     quote: Some("A links to D".into()),
                     note: None,
+                    props: None,
                 },
             ],
         };
@@ -674,6 +704,7 @@ mod tests {
                     section: Some("s1".into()),
                     quote: Some("A links to B".into()),
                     note: None,
+                    props: Some(serde_json::json!({"scope": "v1"})),
                 },
                 VersionedEdgeSpec {
                     src_slug: "n-a".into(),
@@ -684,6 +715,7 @@ mod tests {
                     section: Some("s1".into()),
                     quote: Some("A links to C".into()),
                     note: None,
+                    props: None,
                 },
             ],
         };

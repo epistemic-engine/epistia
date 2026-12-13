@@ -931,7 +931,7 @@ async fn tentative_edges_mark_missing_relation_uncertain_and_cap_choice_confiden
 
     // SystemA has a tentative edge (p = 0.60) to Neo4j; SystemB has no edge at all.
     let e_tent = c.add_edge(Edge::proposed(&s1, &uses, &neo)).await.unwrap();
-    c.store().set_edge_judgement("research", &e_tent, 0.60, "proposed").await.unwrap();
+    c.store().set_edge_judgement("research", &e_tent, 0.60, "tentative").await.unwrap();
 
     // 1. Symbolic MissingRelation: SystemA is placed in `uncertain_nodes`, SystemB in `missing_nodes`
     let missing_res = execute_plan(

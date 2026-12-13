@@ -51,6 +51,9 @@ pub struct ReasonOpts {
     /// Optional point-in-time ISO-8601 timestamp (`as_of`) for bi-temporal graph
     /// retrieval during reasoning (`None` = current active graph at `now`).
     pub as_of: Option<String>,
+    /// Optional transaction/system-time ISO-8601 timestamp (`known_at`, Schema v10)
+    /// reconstructing what the system knew at `known_at` (`tx_from <= known_at < tx_until`).
+    pub known_at: Option<String>,
     /// Bounded concurrency for independent batched judge calls (e.g. P1 entailment groups).
     /// Default `1` (strictly sequential — safe for local single-GPU Ollama servers; raise to e.g. `4` for cloud judges).
     pub concurrency: usize,
@@ -69,6 +72,7 @@ impl Default for ReasonOpts {
             margin: 0.20,
             state_budget_override: None,
             as_of: None,
+            known_at: None,
             concurrency: 1,
             min_tentative_p: None,
             layers: None,

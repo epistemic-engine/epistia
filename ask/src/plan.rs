@@ -185,6 +185,27 @@ pub enum SymbolicKind {
         #[serde(default)]
         offset: Option<usize>,
     },
+    /// Deterministic SQL query over structured edge metadata (`src`, `dst`, `rel_label`, `statuses`, `layers`, `props`, `as_of`) (Schema v10).
+    QueryEdges {
+        #[serde(default)]
+        src: Option<String>,
+        #[serde(default)]
+        dst: Option<String>,
+        #[serde(default)]
+        rel_id: Option<String>,
+        #[serde(default)]
+        rel_label: Option<String>,
+        #[serde(default)]
+        statuses: Option<Vec<String>>,
+        #[serde(default)]
+        layers: Option<Vec<String>>,
+        #[serde(default, alias = "prop_filters")]
+        props: Vec<PropCondition>,
+        #[serde(default)]
+        limit: Option<usize>,
+        #[serde(default)]
+        offset: Option<usize>,
+    },
     /// Deterministic N-hop graph traversal (0 LLM, 0 Judge):
     /// - `"neighborhood"`: k-hop ego subgraph around `start_ids`/`start_slugs`
     /// - `"reachable"`: directed/undirected closure (e.g. downstream impact chain)
@@ -704,6 +725,19 @@ pub fn validate_plan(plan: &QueryPlan) -> Result<(), String> {
                                 .map_err(|e| e.to_string())?;
                         }
                         other => return Err(format!("unknown QueryNodes order_by: '{other}'")),
+                    }
+                }
+                Ok(())
+            }
+            SymbolicKind::QueryEdges { props, statuses, .. } => {
+                validate_prop_conditions(props)?;
+                if let Some(sts) = statuses {
+                    for s in sts {
+                        if epistia::EdgeStatus::parse_str(s).is_none() {
+                            return Err(format!(
+                                "unknown QueryEdges status '{s}' (expected proposed|tentative|confirmed|rejected|superseded)"
+                            ));
+                        }
                     }
                 }
                 Ok(())

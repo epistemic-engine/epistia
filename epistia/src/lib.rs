@@ -77,20 +77,24 @@ pub use model::{
     kind_matches_filter, normalize_layer_name, structural_role, validate_prop_path,
     validate_props_object, BatchOp, BatchReport, CommunityEdge, ContradictionDetail,
     ContradictionEdgeSummary, Decision, DecisionRecord, DecisionSummary, Edge, EdgeEvidenceInput,
-    EdgeEvidenceRow, EdgeRow, EdgeStatus, EdgeUsage, EntityConnectivity, ExistingEdgeMatch,
-    GlobalUsageRow, GlobalUsageSummary, Hit, HitSource, LayerImportReport, LayerInfo, LayerMeta,
-    LayerSnapshot, NamespaceStats, Node, NodeFilter, NodeMention, NodeOrder, NodeSummary,
-    NodeUpdate, NodeUsage, PropFilter, PropsPatch, RecallMode, RecallOpts, RelationAliasRow,
-    RelationCount, RelationInverseRow, RelationTag, ResolvedEdgeRow, ResolvedTag, RestoreOutcome,
-    SharedTargetGroup, SlugPatch, SourceSpan, TagResolveOpts, TaggedRelationMember, DEFAULT_LAYER,
-    DEFAULT_TAG_THRESHOLD,
+    EdgeEvidenceRow, EdgeFilter, EdgeHistoryRow, EdgeRow, EdgeStatus, EdgeUpdate, EdgeUsage,
+    EntityConnectivity, ExistingEdgeMatch, GlobalUsageRow, GlobalUsageSummary, Hit, HitSource,
+    LayerImportReport, LayerInfo, LayerMeta, LayerSnapshot, NamespaceStats, Node, NodeAliasRow,
+    NodeFilter, NodeMention, NodeOrder, NodeSummary, NodeUpdate, NodeUsage, NodeVersion,
+    PropFilter, PropsPatch, RecallMode, RecallOpts, RelationAliasRow, RelationCount,
+    RelationInverseRow, RelationTag, ResolvedEdgeRow, ResolvedTag, RestoreOutcome,
+    SharedTargetGroup, SlugPatch, SourceSpan, TagResolveOpts, TaggedRelationMember, ValidTimePatch,
+    DEFAULT_LAYER, DEFAULT_TAG_THRESHOLD,
 };
 pub use reason::{ClaimCheck, EdgeEntailment, JudgeCallStats, Provenance, ReasonAnswer};
 pub use store::{GraphStore, SqliteStore};
 #[cfg(feature = "postgres")]
 pub use store::PostgresStore;
 pub use tags::{ClusterInduceOpts, ClusterInduceReport, ClusterInduceSummary, DEFAULT_CLUSTER_THRESHOLD};
-pub use temporal::{intervals_overlap, is_valid_at, normalize_timestamp, now_utc_iso};
+pub use temporal::{
+    intervals_overlap, is_valid_at, next_monotonic_utc, normalize_timestamp, now_utc_iso,
+    validate_validity_interval,
+};
 pub use variants::{
     VariantLinkOpts, VariantLinkRecord, VariantLinkReport, DEFAULT_ALIAS_COSINE,
     DEFAULT_VARIANT_COSINE, DEFAULT_VARIANT_THRESHOLD,
@@ -754,6 +758,57 @@ impl Epistia {
         self.store.add_edge(&self.namespace, edge).await
     }
 
+    /// Update fields or RFC 7396 merge-patch `edge.props` on an existing edge (Schema v10).
+    pub async fn update_edge(&self, id: &str, u: &EdgeUpdate) -> Result<bool> {
+        self.store.update_edge(&self.namespace, id, u).await
+    }
+
+    /// Structured, paginated query over alias-resolved edges with optional `edge.props`
+    /// predicates (Schema v10).
+    pub async fn query_edges(&self, filter: &EdgeFilter) -> Result<Vec<ResolvedEdgeRow>> {
+        self.store.query_edges(&self.namespace, filter).await
+    }
+
+    /// Record a reversible content-node alias (`alias_id -> canonical_id`, Schema v10).
+    pub async fn alias_node(
+        &self,
+        alias_id: &str,
+        canonical_id: &str,
+        source_id: Option<&str>,
+        judge_p: Option<f64>,
+        decision_id: Option<&str>,
+    ) -> Result<()> {
+        self.store
+            .alias_node(
+                &self.namespace,
+                alias_id,
+                canonical_id,
+                source_id,
+                judge_p,
+                decision_id,
+            )
+            .await
+    }
+
+    /// Reverse a content-node alias without losing any underlying nodes, edges, or mentions.
+    pub async fn unalias_node(&self, alias_id: &str) -> Result<bool> {
+        self.store.unalias_node(&self.namespace, alias_id).await
+    }
+
+    /// List content-node aliases in this namespace (optionally scoped to one `canonical_id`).
+    pub async fn list_node_aliases(&self, canonical_id: Option<&str>) -> Result<Vec<NodeAliasRow>> {
+        self.store
+            .list_node_aliases(&self.namespace, canonical_id)
+            .await
+    }
+
+    /// Resolve a node ID through `node_alias` to its canonical ID.
+    pub async fn resolve_canonical_node_id(&self, id: &str) -> Result<String> {
+        self.store
+            .resolve_canonical_node_id(&self.namespace, id)
+            .await
+    }
+
     /// Record a source document (idempotent by payload sha256) for provenance.
     pub async fn add_source(&self, uri: &str, mime: Option<&str>, payload: &str) -> Result<String> {
         self.store.add_source(uri, mime, payload).await
@@ -843,6 +898,28 @@ impl Epistia {
     /// Direct lookup of an active (non-soft-deleted) node by slug in the current namespace (Schema v9).
     pub async fn get_node_by_slug(&self, slug: &str) -> Result<Option<Node>> {
         self.store.get_node_by_slug(&self.namespace, slug).await
+    }
+
+    /// Bi-temporal point-in-time node lookup (`as_of` valid time × `known_at` system time, Schema v10).
+    pub async fn get_node_at(
+        &self,
+        id: &str,
+        as_of: Option<&str>,
+        known_at: Option<&str>,
+    ) -> Result<Option<Node>> {
+        self.store
+            .get_node_at(&self.namespace, id, as_of, known_at)
+            .await
+    }
+
+    /// Complete append-only transaction-time version history of a node (Schema v10).
+    pub async fn node_history(&self, id: &str) -> Result<Vec<NodeVersion>> {
+        self.store.node_history(&self.namespace, id).await
+    }
+
+    /// Complete append-only transaction-time revision history of an edge (Schema v10).
+    pub async fn edge_history(&self, edge_id: &str) -> Result<Vec<EdgeHistoryRow>> {
+        self.store.edge_history(&self.namespace, edge_id).await
     }
 
     /// Structured, paginated node query supporting `kind`/`kinds`, `layers`, `slug_prefix`,

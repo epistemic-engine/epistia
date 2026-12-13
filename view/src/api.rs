@@ -846,10 +846,10 @@ async fn edge_status(
     Json(b): Json<EdgeStatusBody>,
 ) -> Result<Json<Value>, ApiResponseErr> {
     require_debug(&s)?;
-    if !matches!(b.status.as_str(), "proposed" | "confirmed" | "rejected") {
+    if !matches!(b.status.as_str(), "proposed" | "tentative" | "confirmed" | "rejected") {
         return Err((
             StatusCode::BAD_REQUEST,
-            Json(json!({"error": "status must be proposed|confirmed|rejected"})),
+            Json(json!({"error": "status must be proposed|tentative|confirmed|rejected"})),
         )
             .into_response().into());
     }
@@ -1342,8 +1342,8 @@ async fn explain_score(
         let certainty = epistia::edge_certainty_band(&e.status, e.judge_p, c.min_tentative_p());
         let margin = e.judge_p.map(|p| (p - 0.5).abs());
         if e.status == "proposed" && e.judge_p.is_none() {
-            reasons.push("Edge has not yet been judged by Kev.".into());
-        } else if e.status == "proposed" {
+            reasons.push("Edge has not yet been judged.".into());
+        } else if matches!(e.status.as_str(), "tentative" | "proposed") {
             reasons.push(format!(
                 "Edge is in band '{certainty}' (judge_p={:.3}, margin={:.3} < gate {:.2}).",
                 e.judge_p.unwrap_or(0.5),
@@ -1363,7 +1363,7 @@ async fn explain_score(
                 c.corroboration_alpha(),
                 e.judge_p.unwrap_or(0.5),
             ));
-        } else if corr.len() == 1 && e.status == "proposed" {
+        } else if corr.len() == 1 && matches!(e.status.as_str(), "tentative" | "proposed") {
             reasons.push("Only 1 source recorded; a second independent source can boost confidence automatically.".into());
         }
         let ev_val: Value = e

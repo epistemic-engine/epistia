@@ -98,6 +98,8 @@ pub struct AskResult {
 pub struct ExecuteOpts {
     /// Override decision margin (default: `epistia.default_margin()`).
     pub margin: Option<f32>,
+    /// Optional transaction/system timestamp (`known_at`, Schema v10) reconstructing what the system knew at `known_at`.
+    pub known_at: Option<String>,
     /// Attach verbatim `source_spans` hydrated from `edge_evidence` and `mention` + `source`.
     pub include_source_spans: bool,
     /// Maximum source citations attached per referenced node/edge (default `3`, max `20`).
@@ -197,7 +199,16 @@ pub async fn execute_plan_with_opts(
             .await
         }
         QueryPlan::SymbolicCheck { check, .. } => {
-            exec_symbolic(c, plan, check, as_of.as_deref(), layers.as_deref(), t0).await
+            exec_symbolic(
+                c,
+                plan,
+                check,
+                as_of.as_deref(),
+                opts.known_at.as_deref(),
+                layers.as_deref(),
+                t0,
+            )
+            .await
         }
         QueryPlan::ChoiceQuestion {
             query,
@@ -215,6 +226,7 @@ pub async fn execute_plan_with_opts(
                 *hops,
                 margin,
                 as_of.as_deref(),
+                opts.known_at.as_deref(),
                 layers.as_deref(),
                 t0,
             )
@@ -284,6 +296,7 @@ pub async fn execute_plan_with_opts(
                 *max_edges,
                 margin,
                 as_of.as_deref(),
+                opts.known_at.as_deref(),
                 layers.as_deref(),
                 opts.include_node_props,
                 opts.surface_unmaterialized,
@@ -388,14 +401,14 @@ async fn score_summaries_with_kev(
     query: &str,
     candidates: &[&ParsedSummary<'_>],
     margin: f32,
-) -> (HashMap<String, f32>, Vec<String>, usize, u64) {
+) -> Result<(HashMap<String, f32>, Vec<String>, usize, u64), String> {
     let mut scores: HashMap<String, f32> = HashMap::new();
     let mut decision_ids: Vec<String> = Vec::new();
     let mut judge_calls = 0usize;
     let mut judge_ms = 0u64;
 
     if candidates.is_empty() || c.judge_provider().is_none() {
-        return (scores, decision_ids, judge_calls, judge_ms);
+        return Ok((scores, decision_ids, judge_calls, judge_ms));
     }
 
     const BATCH_SIZE: usize = 8;
@@ -441,21 +454,23 @@ async fn score_summaries_with_kev(
             margin,
             ..ReasonOpts::default()
         };
-        if let Ok(j) = c.judge_with(state, qs, opts).await {
-            judge_calls += 1;
-            judge_ms += j.duration_ms;
-            if let Some(did) = j.decision_id {
-                decision_ids.push(did);
-            }
-            for (i, ps) in chunk.iter().enumerate() {
-                if let Some(ans) = j.answers.get(&format!("s{i}")) {
-                    scores.insert(ps.id.clone(), summary_noul_p_true(ans));
-                }
+        let j = c
+            .judge_with(state, qs, opts)
+            .await
+            .map_err(|e| e.to_string())?;
+        judge_calls += 1;
+        judge_ms += j.duration_ms;
+        if let Some(did) = j.decision_id {
+            decision_ids.push(did);
+        }
+        for (i, ps) in chunk.iter().enumerate() {
+            if let Some(ans) = j.answers.get(&format!("s{i}")) {
+                scores.insert(ps.id.clone(), summary_noul_p_true(ans));
             }
         }
     }
 
-    (scores, decision_ids, judge_calls, judge_ms)
+    Ok((scores, decision_ids, judge_calls, judge_ms))
 }
 
 /// Corpus-wide sensemaking over the community summaries overlay layer (default `"summaries"`):
@@ -522,7 +537,10 @@ async fn exec_global_summary(
     };
     recall_opts.kind = Some("summary".into());
     recall_opts.layers = Some(vec![norm_layer.clone()]);
-    let hits = c.recall(query, recall_opts).await.unwrap_or_default();
+    let hits = c
+        .recall(query, recall_opts)
+        .await
+        .map_err(|e| e.to_string())?;
     let recall_map: HashMap<String, f32> = hits.into_iter().map(|h| (h.id, h.rrf)).collect();
 
     // 2. Parse metadata & split into Level-1 macro themes vs Level-0 communities (sorted by importance).
@@ -572,7 +590,8 @@ async fn exec_global_summary(
         let l1_eval_count = l1_pool.len().min(12);
         if l1_eval_count > 0 {
             let l1_refs: Vec<&ParsedSummary<'_>> = l1_pool.iter().take(l1_eval_count).collect();
-            let (s1, d1, calls1, ms1) = score_summaries_with_kev(c, query, &l1_refs, margin).await;
+            let (s1, d1, calls1, ms1) =
+                score_summaries_with_kev(c, query, &l1_refs, margin).await?;
             kev_scores.extend(s1.clone());
             all_decision_ids.extend(d1);
             total_judge_calls += calls1;
@@ -585,18 +604,17 @@ async fn exec_global_summary(
                 .collect();
 
             if !winning_l1.is_empty() {
-                if let Ok(sg) = c
+                let sg = c
                     .expand(
                         ExpandOpts::from(&winning_l1)
                             .hops(1)
                             .layers(&[&norm_layer]),
                     )
                     .await
-                {
-                    for e in &sg.edges {
-                        if winning_l1.contains(&e.src) {
-                            drilldown_child_ids.insert(e.dst.clone());
-                        }
+                    .map_err(|e| e.to_string())?;
+                for e in &sg.edges {
+                    if winning_l1.contains(&e.src) {
+                        drilldown_child_ids.insert(e.dst.clone());
                     }
                 }
             }
@@ -619,7 +637,8 @@ async fn exec_global_summary(
         let l0_cap = lim.clamp(4, 16);
         let l0_refs: Vec<&ParsedSummary<'_>> = l0_pool.iter().take(l0_cap).collect();
         if !l0_refs.is_empty() {
-            let (s0, d0, calls0, ms0) = score_summaries_with_kev(c, query, &l0_refs, margin).await;
+            let (s0, d0, calls0, ms0) =
+                score_summaries_with_kev(c, query, &l0_refs, margin).await?;
             kev_scores.extend(s0);
             all_decision_ids.extend(d0);
             total_judge_calls += calls0;
@@ -1235,7 +1254,7 @@ async fn build_claim_state(
         .store()
         .edge_evidence_for_edges(ns, &kept_edge_ids)
         .await
-        .unwrap_or_default();
+        .map_err(|e| e.to_string())?;
 
     // Human-readable nodes & edges (src_label / dst_label / triple, no noisy raw UUIDs)
     // so the judge clearly attributes each relation to its exact source & target entity.
@@ -1346,7 +1365,7 @@ async fn build_claim_state(
         c.store()
             .sources_by_ids(&scoped_source_ids)
             .await
-            .unwrap_or_default()
+            .map_err(|e| e.to_string())?
     };
 
     let mut ranked_sources: Vec<(usize, Value)> = Vec::new();
@@ -2468,6 +2487,7 @@ async fn exec_symbolic(
     plan: &QueryPlan,
     check: &SymbolicKind,
     as_of: Option<&str>,
+    known_at: Option<&str>,
     layers: Option<&[String]>,
     t0: Instant,
 ) -> Result<AskResult, String> {
@@ -2694,7 +2714,7 @@ async fn exec_symbolic(
             }
 
             // Open-world tentative awareness: if a node lacks a `confirmed` edge for `rel_label`
-            // but has a `tentative` (`proposed`, `judge_p >= min_tentative_p`) matching edge,
+            // but has a `tentative` (`judge_p >= min_tentative_p`) matching edge,
             // classify it as `uncertain` rather than a hard missing counterexample.
             let mut missing = Vec::with_capacity(missing_raw.len());
             let mut uncertain_nodes: Vec<Value> = Vec::new();
@@ -2703,20 +2723,23 @@ async fn exec_symbolic(
             for n in missing_raw {
                 let mut tentative_hit: Option<(String, f64)> = None;
                 if let (Some(tp), Some(nid)) = (min_tp, n.id.as_deref()) {
-                    if let Ok(edges) = c.store().resolved_edges_for_node(&ns, nid).await {
-                        for e in edges {
-                            if e.status != "proposed" || !layer_allowed(&e.layer, layers) {
-                                continue;
-                            }
-                            let Some(jp) = e.judge_p else { continue };
-                            if jp + 1e-6 < tp as f64 {
-                                continue;
-                            }
-                            let dir_ok = if *outgoing { e.src == nid } else { e.dst == nid };
-                            if dir_ok && e.rel_label.trim().to_lowercase() == norm_rel {
-                                tentative_hit = Some((e.id, jp));
-                                break;
-                            }
+                    let edges = c
+                        .store()
+                        .resolved_edges_for_node(&ns, nid)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    for e in edges {
+                        if e.status != "tentative" || !layer_allowed(&e.layer, layers) {
+                            continue;
+                        }
+                        let Some(jp) = e.judge_p else { continue };
+                        if jp + 1e-6 < tp as f64 {
+                            continue;
+                        }
+                        let dir_ok = if *outgoing { e.src == nid } else { e.dst == nid };
+                        if dir_ok && e.rel_label.trim().to_lowercase() == norm_rel {
+                            tentative_hit = Some((e.id, jp));
+                            break;
                         }
                     }
                 }
@@ -2879,89 +2902,14 @@ async fn exec_symbolic(
             if let Some(sp) = slug_prefix.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 filter = filter.slug_prefix(sp.to_string());
             }
+            if let Some(ts) = as_of.map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.as_of(ts);
+            }
+            if let Some(ts) = known_at.map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.known_at(ts);
+            }
             for p in props {
-                let path = p.path.trim().to_string();
-                let pf = match p.op.as_str() {
-                    "eq" => epistia::PropFilter::Eq(
-                        path,
-                        p.value
-                            .clone()
-                            .ok_or_else(|| "PropCondition op 'eq' requires value".to_string())?,
-                    ),
-                    "ne" => epistia::PropFilter::Ne(
-                        path,
-                        p.value
-                            .clone()
-                            .ok_or_else(|| "PropCondition op 'ne' requires value".to_string())?,
-                    ),
-                    "missing_or_eq" => epistia::PropFilter::MissingOrEq(
-                        path,
-                        p.value.clone().ok_or_else(|| {
-                            "PropCondition op 'missing_or_eq' requires value".to_string()
-                        })?,
-                    ),
-                    "in" => {
-                        let vals = match p.value.clone() {
-                            Some(serde_json::Value::Array(arr)) => arr,
-                            _ => {
-                                return Err(
-                                    "PropCondition op 'in' requires an array 'value'".to_string()
-                                )
-                            }
-                        };
-                        epistia::PropFilter::In(path, vals)
-                    }
-                    "not_in" => {
-                        let vals = match p.value.clone() {
-                            Some(serde_json::Value::Array(arr)) => arr,
-                            _ => {
-                                return Err(
-                                    "PropCondition op 'not_in' requires an array 'value'".to_string()
-                                )
-                            }
-                        };
-                        epistia::PropFilter::NotIn(path, vals)
-                    }
-                    "gte" => epistia::PropFilter::Gte(
-                        path,
-                        p.value
-                            .clone()
-                            .ok_or_else(|| "PropCondition op 'gte' requires value".to_string())?,
-                    ),
-                    "lte" => epistia::PropFilter::Lte(
-                        path,
-                        p.value
-                            .clone()
-                            .ok_or_else(|| "PropCondition op 'lte' requires value".to_string())?,
-                    ),
-                    "gt" => epistia::PropFilter::Gt(
-                        path,
-                        p.value
-                            .clone()
-                            .ok_or_else(|| "PropCondition op 'gt' requires value".to_string())?,
-                    ),
-                    "lt" => epistia::PropFilter::Lt(
-                        path,
-                        p.value
-                            .clone()
-                            .ok_or_else(|| "PropCondition op 'lt' requires value".to_string())?,
-                    ),
-                    "missing_or_lte" => epistia::PropFilter::MissingOrLte(
-                        path,
-                        p.value.clone().ok_or_else(|| {
-                            "PropCondition op 'missing_or_lte' requires value".to_string()
-                        })?,
-                    ),
-                    "missing_or_gt" => epistia::PropFilter::MissingOrGt(
-                        path,
-                        p.value.clone().ok_or_else(|| {
-                            "PropCondition op 'missing_or_gt' requires value".to_string()
-                        })?,
-                    ),
-                    "exists" => epistia::PropFilter::Exists(path),
-                    other => return Err(format!("unknown PropCondition op: '{other}'")),
-                };
-                filter = filter.prop(pf);
+                filter = filter.prop(prop_condition_to_filter(p)?);
             }
             let total_matching = c.count_nodes(&filter).await.map_err(|e| e.to_string())?;
             let nodes = c.query_nodes(&filter).await.map_err(|e| e.to_string())?;
@@ -3013,6 +2961,120 @@ async fn exec_symbolic(
                     "judge_calls": 0,
                     "elapsed_ms": t0.elapsed().as_millis() as u64,
                 }),
+                narration: None,
+            })
+        }
+        SymbolicKind::QueryEdges {
+            src,
+            dst,
+            rel_id,
+            rel_label,
+            statuses,
+            layers: check_layers,
+            props,
+            limit,
+            offset,
+        } => {
+            let effective_layers = match (check_layers.as_ref(), layers) {
+                (Some(c_layers), Some(q_layers)) => {
+                    let allowed: std::collections::HashSet<&str> =
+                        q_layers.iter().map(String::as_str).collect();
+                    Some(
+                        c_layers
+                            .iter()
+                            .filter(|l| allowed.contains(l.as_str()))
+                            .cloned()
+                            .collect::<Vec<_>>(),
+                    )
+                }
+                (Some(c_layers), None) => Some(c_layers.clone()),
+                (None, Some(q_layers)) => Some(q_layers.to_vec()),
+                (None, None) => None,
+            };
+            let page_limit = limit.unwrap_or(100).clamp(1, 500);
+            let page_offset = offset.unwrap_or(0);
+            let mut filter = epistia::EdgeFilter::new()
+                .limit(page_limit)
+                .offset(page_offset);
+            if let Some(s) = src.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.src(s);
+            }
+            if let Some(d) = dst.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.dst(d);
+            }
+            if let Some(rid) = rel_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.rel_id(rid);
+            }
+            if let Some(rl) = rel_label.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.rel_label(rl);
+            }
+            if let Some(sts) = statuses {
+                let mut parsed = Vec::with_capacity(sts.len());
+                for s in sts {
+                    let st = epistia::EdgeStatus::parse_str(s)
+                        .ok_or_else(|| format!("unknown edge status: '{s}'"))?;
+                    parsed.push(st);
+                }
+                filter = filter.statuses(parsed);
+            }
+            if let Some(ls) = effective_layers.as_ref() {
+                filter = filter.layers(ls.iter().cloned());
+            }
+            if let Some(ts) = as_of.map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.as_of(ts);
+            }
+            if let Some(ts) = known_at.map(str::trim).filter(|s| !s.is_empty()) {
+                filter = filter.known_at(ts);
+            }
+            for p in props {
+                filter = filter.prop(prop_condition_to_filter(p)?);
+            }
+            let edges = c.query_edges(&filter).await.map_err(|e| e.to_string())?;
+            let returned = edges.len();
+            let edge_items: Vec<Value> = edges
+                .into_iter()
+                .map(|e| {
+                    json!({
+                        "id": e.id,
+                        "src": e.src,
+                        "src_label": e.src_label,
+                        "rel_id": e.rel_id,
+                        "rel_label": e.rel_label,
+                        "dst": e.dst,
+                        "dst_label": e.dst_label,
+                        "status": e.status,
+                        "judge_p": e.judge_p,
+                        "layer": e.layer,
+                        "valid_from": e.valid_from,
+                        "valid_until": e.valid_until,
+                        "props": e.props,
+                    })
+                })
+                .collect();
+            let status = if returned == 0 {
+                AskStatus::NoneRelevant
+            } else {
+                AskStatus::Confident
+            };
+            Ok(AskResult {
+                namespace: ns,
+                plan: plan.clone(),
+                status,
+                reason: format!(
+                    "Deterministic SQL query_edges returned {returned} edge(s) (limit={page_limit}, offset={page_offset})."
+                ),
+                data: json!({
+                    "op": "query_edges",
+                    "returned": returned,
+                    "limit": page_limit,
+                    "offset": page_offset,
+                    "edges": edge_items,
+                }),
+                counterexamples: Vec::new(),
+                subject_checks: Vec::new(),
+                decision_ids: Vec::new(),
+                source_spans: Vec::new(),
+                telemetry: telemetry_json(&[], t0.elapsed().as_millis() as u64),
                 narration: None,
             })
         }
@@ -3071,6 +3133,82 @@ async fn exec_symbolic(
     }
 }
 
+fn prop_condition_to_filter(p: &crate::plan::PropCondition) -> Result<epistia::PropFilter, String> {
+    let path = p.path.trim().to_string();
+    match p.op.as_str() {
+        "eq" => Ok(epistia::PropFilter::Eq(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'eq' requires value".to_string())?,
+        )),
+        "ne" => Ok(epistia::PropFilter::Ne(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'ne' requires value".to_string())?,
+        )),
+        "missing_or_eq" => Ok(epistia::PropFilter::MissingOrEq(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'missing_or_eq' requires value".to_string())?,
+        )),
+        "in" => {
+            let vals = match p.value.clone() {
+                Some(serde_json::Value::Array(arr)) => arr,
+                _ => return Err("PropCondition op 'in' requires an array 'value'".to_string()),
+            };
+            Ok(epistia::PropFilter::In(path, vals))
+        }
+        "not_in" => {
+            let vals = match p.value.clone() {
+                Some(serde_json::Value::Array(arr)) => arr,
+                _ => return Err("PropCondition op 'not_in' requires an array 'value'".to_string()),
+            };
+            Ok(epistia::PropFilter::NotIn(path, vals))
+        }
+        "gte" => Ok(epistia::PropFilter::Gte(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'gte' requires value".to_string())?,
+        )),
+        "lte" => Ok(epistia::PropFilter::Lte(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'lte' requires value".to_string())?,
+        )),
+        "gt" => Ok(epistia::PropFilter::Gt(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'gt' requires value".to_string())?,
+        )),
+        "lt" => Ok(epistia::PropFilter::Lt(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'lt' requires value".to_string())?,
+        )),
+        "missing_or_lte" => Ok(epistia::PropFilter::MissingOrLte(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'missing_or_lte' requires value".to_string())?,
+        )),
+        "missing_or_gt" => Ok(epistia::PropFilter::MissingOrGt(
+            path,
+            p.value
+                .clone()
+                .ok_or_else(|| "PropCondition op 'missing_or_gt' requires value".to_string())?,
+        )),
+        "exists" => Ok(epistia::PropFilter::Exists(path)),
+        other => Err(format!("unknown PropCondition op: '{other}'")),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn exec_choice(
     c: &Epistia,
@@ -3081,6 +3219,7 @@ async fn exec_choice(
     hops: Option<u8>,
     margin: f32,
     as_of: Option<&str>,
+    known_at: Option<&str>,
     layers: Option<&[String]>,
     t0: Instant,
 ) -> Result<AskResult, String> {
@@ -3088,6 +3227,7 @@ async fn exec_choice(
     let opts = ReasonOpts {
         margin,
         as_of: as_of.map(str::to_string),
+        known_at: known_at.map(str::to_string),
         layers: layers.map(|ls| ls.to_vec()),
         ..Default::default()
     };
@@ -3128,7 +3268,7 @@ async fn exec_choice(
         .store()
         .nodes_by_ids(&ns, &fetch_ids)
         .await
-        .unwrap_or_default()
+        .map_err(|e| e.to_string())?
         .into_iter()
         .filter_map(|n| n.id.clone().map(|id| (id, n)))
         .collect();
@@ -3167,7 +3307,7 @@ async fn exec_choice(
             .store()
             .proposed_edges(&ns)
             .await
-            .unwrap_or_default()
+            .map_err(|e| e.to_string())?
             .iter()
             .any(|e| e.judge_p.is_some_and(|p| p >= low_min && p < min_tp));
         if has_low_band {
@@ -3178,7 +3318,7 @@ async fn exec_choice(
                 layers: layers.map(|ls| ls.to_vec()),
                 ..Default::default()
             };
-            if let Ok(ra2) = c
+            let ra2_opt = match c
                 .reason_with_kind(
                     query,
                     low_opts,
@@ -3188,6 +3328,11 @@ async fn exec_choice(
                 )
                 .await
             {
+                Ok(r) => Some(r),
+                Err(epistia::Error::NoCandidates) => None,
+                Err(e) => return Err(e.to_string()),
+            };
+            if let Some(ra2) = ra2_opt {
                 low_confidence_fallback = true;
                 decision_ids.extend(ra2.round_decisions.iter().cloned());
                 call_stats.extend(ra2.call_stats.iter().cloned());
@@ -3205,7 +3350,7 @@ async fn exec_choice(
                         .store()
                         .nodes_by_ids(&ns, &fetch2)
                         .await
-                        .unwrap_or_default()
+                        .map_err(|e| e.to_string())?
                         .into_iter()
                         .filter_map(|n| n.id.clone().map(|id| (id, n)))
                         .collect();
@@ -3439,7 +3584,7 @@ async fn exec_list_matching(
     let mut object_anchors: HashSet<String> = c
         .find_exact_label_matches(&pred_obj, 6)
         .await
-        .unwrap_or_default()
+        .map_err(|e| e.to_string())?
         .into_iter()
         .map(|(id, _)| id)
         .collect();
@@ -3493,8 +3638,11 @@ async fn exec_list_matching(
                 .layers_opt(layers_vec.clone()),
         )
         .await
-        .map(|r| r.hits.into_iter().map(|h| (h.id, h.score)).collect())
-        .unwrap_or_default()
+        .map_err(|e| e.to_string())?
+        .hits
+        .into_iter()
+        .map(|h| (h.id, h.score))
+        .collect()
     } else {
         HashMap::new()
     };

@@ -1,0 +1,66 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    name=pareto,
+    width=0.43\textwidth,
+    height=5.2cm,
+    xlabel={Median Latency p50 (ms $\downarrow$)},
+    ylabel={Brier Score on Clear Edges ($\downarrow$)},
+    xmin=150, xmax=605,
+    ymin=-0.005, ymax=0.122,
+    ytick={0, 0.02, 0.04, 0.06, 0.08, 0.10, 0.12},
+    yticklabel style={font=\scriptsize, /pgf/number format/fixed, /pgf/number format/precision=2},
+    xticklabel style={font=\scriptsize},
+    label style={font=\footnotesize},
+    title={(a) Calibration vs.\ Latency (Task 1)},
+    title style={font=\footnotesize\bfseries},
+    legend style={at={(0.57,0.98)}, anchor=north, font=\tiny, draw=gray!50, fill=white, fill opacity=0.92},
+    grid=both,
+    grid style={dashed, gray!25},
+]
+\addplot[only marks, mark=*, mark size=2.5pt, color=blue!65!black] coordinates {(203,0.0959) (271,0.0595) (317,0.0495) (298,0.0194) (351,0.0093) (208,0.0168)};
+\addplot[only marks, mark=square*, mark size=2.5pt, color=teal!70!black] coordinates {(539,0.0809)};
+\addplot[only marks, mark=diamond*, mark size=3.0pt, color=red!65!black] coordinates {(509,0.0280) (418,0.0438)};
+\legend{Cloud Decision, Local Decision, Chat LLM-Judge}
+\node[font=\tiny, above] at (axis cs:203,0.0959) {Jev 1.14};
+\node[font=\tiny, above right] at (axis cs:271,0.0595) {Gemini Dec-1};
+\node[font=\tiny, above right] at (axis cs:317,0.0495) {GPT-6 Luna};
+\node[font=\tiny, above] at (axis cs:298,0.0194) {MS Dec-1.1};
+\node[font=\tiny, below right] at (axis cs:351,0.0093) {Liquid d1.3};
+\node[font=\tiny, below right] at (axis cs:208,0.0168) {Pplx v1.3};
+\node[font=\tiny, below] at (axis cs:539,0.0809) {Kev 9B (loc)};
+\node[font=\tiny, below] at (axis cs:509,0.0280) {DeepSeek Chat};
+\node[font=\tiny, above] at (axis cs:418,0.0438) {Gem 3.5 FL};
+\end{axis}
+
+\begin{axis}[
+    at={($(pareto.south east)+(1.55cm,0)$)},
+    width=0.43\textwidth,
+    height=5.2cm,
+    xlabel={Number of Independent Sources $k$},
+    ylabel={Combined Edge Probability $\hat{p}_e$},
+    xmin=0.8, xmax=5.2,
+    ymin=0.20, ymax=1.03,
+    xtick={1,2,3,4,5},
+    yticklabel style={font=\scriptsize, /pgf/number format/fixed, /pgf/number format/precision=1},
+    xticklabel style={font=\scriptsize},
+    label style={font=\footnotesize},
+    title={(b) Positive-Only Damped Log-Odds ($\alpha=0.70$)},
+    title style={font=\footnotesize\bfseries},
+    legend style={at={(0.98,0.03)}, anchor=south east, font=\tiny, draw=gray!50, fill=white, fill opacity=0.92},
+    grid=both,
+    grid style={dashed, gray!25},
+]
+\draw[dashed, teal!60!black, thick] (axis cs:0.8,0.70) -- (axis cs:5.2,0.70);
+\node[font=\tiny, text=teal!60!black, anchor=north east] at (axis cs:5.15,0.692) {Confirmation gate ($0.5+m=0.70$)};
+\addplot[thick, mark=*, color=blue!65!black] coordinates {(1,0.6500) (2,0.7412) (3,0.8154) (4,0.8720) (5,0.9131)};
+\addplot[thick, mark=triangle*, color=cyan!70!black] coordinates {(1,0.6200) (2,0.6968) (3,0.7640) (4,0.8202) (5,0.8653)};
+\addplot[thick, mark=diamond*, color=teal!70!black] coordinates {(1,0.2500) (2,0.8500) (3,0.9502) (4,0.9847) (5,0.9950)};
+\addplot[thick, dashed, mark=square*, color=red!65!black] coordinates {(1,0.3000) (2,0.3000) (3,0.3000) (4,0.3000) (5,0.3000)};
+\legend{$p_i=0.65$ (corrob.), $p_i=0.62$ (corrob.), $[0.25]+(k\!-\!1)\times 0.85$ (rehab.), $p_i=0.30$ (bounded neg.)}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{Calibration--Latency Frontier and Multi-Source Corroboration Dynamics.} \textbf{(a)} Cloud decision models (\texttt{Pplx v1.3}, \texttt{MS Dec-1.1}, \texttt{Liquid d1.3}) dominate the Pareto frontier---achieving lower Brier scores ($0.009\text{--}0.019$) at $1.2\text{--}2.5\times$ lower latency than both Chat LLM-as-Judge baselines (\texttt{Gem 3.5 FL}: $0.044$ at 418\,ms; \texttt{DeepSeek Chat}: $0.028$ at 509\,ms), including $1.54\times$ speedup on the same native Google gateway (\texttt{Gemini Dec-1} vs.\ \texttt{Gem 3.5 FL}). \textbf{(b)} \textsc{Epistia}'s exact positive-only damped log-odds formula (Eq.~\ref{eq:corrob}, $\alpha=0.70$, $\epsilon=0.01$, cap $0.995$) promotes tentative edges corroborated by 2--3 independent sources past $0.70$ and rehabilitates an initially vague mention ($0.25$) directly to $0.85$ when a strong source arrives (ignoring $p_i \le 0.50$), while keeping repeated negative sources bounded at $\max_i p_i = 0.30$.}
+\label{fig:pareto_corrob}
+\end{figure*}

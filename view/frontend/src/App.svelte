@@ -886,8 +886,8 @@
                   <div class="lbl">Confirmed Edges</div>
                 </div>
                 <div class="stat-tile">
-                  <div class="val" style="color:var(--warn)">{stats.edges_by_status?.proposed ?? 0}</div>
-                  <div class="lbl">Proposed</div>
+                  <div class="val" style="color:var(--warn)">{(stats.edges_by_status?.tentative ?? 0) + (stats.edges_by_status?.proposed ?? 0)}</div>
+                  <div class="lbl">Tentative / Proposed</div>
                 </div>
                 <div class="stat-tile">
                   <div class="val" style="color:var(--teal)">{stats.sources ?? 0}</div>

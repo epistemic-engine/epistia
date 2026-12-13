@@ -53,7 +53,7 @@ async fn vec0_extension_registered_and_lazy_table_created() {
         assert_eq!(declared, 11);
         let views: i64 = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'view'", [], |r| r.get(0)).unwrap();
         let triggers: i64 = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'trigger'", [], |r| r.get(0)).unwrap();
-        assert_eq!((views, triggers), (3, 9));
+        assert_eq!((views, triggers), (3, 11));
     }
     assert!(c.store().node_vec_exists().await);
     // dimension fixed at creation: a different dim must error (D17)

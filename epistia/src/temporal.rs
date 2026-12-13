@@ -26,6 +26,42 @@ pub fn now_utc_iso() -> String {
     format_unix_utc(total_secs, millis)
 }
 
+/// Strictly monotonic UTC timestamp (`> prev_ts`) used for append-only transaction-time
+/// intervals `[tx_from, tx_until)` in `node_version` and `edge_history` (Schema v10).
+/// Returns `now_utc_iso()` when strictly later than `prev_ts`; otherwise advances `prev_ts`
+/// by `+1 ms` so back-to-back updates within the same millisecond never create empty intervals.
+pub fn next_monotonic_utc(prev_ts: &str) -> String {
+    let now = now_utc_iso();
+    let prev = prev_ts.trim();
+    if prev.is_empty() || now.as_str() > prev {
+        return now;
+    }
+    if let Ok((secs, millis)) = parse_to_unix_utc(prev) {
+        let next_ms = millis + 1;
+        if next_ms < 1000 {
+            return format_unix_utc(secs, next_ms);
+        }
+        return format_unix_utc(secs + 1, 0);
+    }
+    now
+}
+
+/// Validate that an optional half-open interval `[valid_from, valid_until)` is non-empty
+/// (`valid_from < valid_until` when both bounds are present).
+pub fn validate_validity_interval(
+    valid_from: Option<&str>,
+    valid_until: Option<&str>,
+) -> Result<()> {
+    if let (Some(f), Some(u)) = (valid_from, valid_until) {
+        if f >= u {
+            return Err(Error::Other(format!(
+                "valid_from ({f}) must be strictly earlier than valid_until ({u})"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Normalize a flexible ISO-8601 date/timestamp input into canonical 24-char UTC
 /// `YYYY-MM-DDTHH:MM:SS.mmmZ`:
 /// - `"2025"` -> `"2025-01-01T00:00:00.000Z"`
@@ -35,6 +71,11 @@ pub fn now_utc_iso() -> String {
 /// - `"2025-06-15T16:30:00+02:00"` -> `"2025-06-15T14:30:00.000Z"`
 /// - `"2025-06-15 14:30:00.123Z"` -> `"2025-06-15T14:30:00.123Z"`
 pub fn normalize_timestamp(raw: &str) -> Result<String> {
+    let (utc_secs, millis) = parse_to_unix_utc(raw)?;
+    Ok(format_unix_utc(utc_secs, millis))
+}
+
+fn parse_to_unix_utc(raw: &str) -> Result<(i64, u32)> {
     let s = raw.trim();
     if s.is_empty() {
         return Err(Error::Other("timestamp must not be empty".into()));
@@ -81,7 +122,7 @@ pub fn normalize_timestamp(raw: &str) -> Result<String> {
     let days = days_from_civil(year, month, day);
     let local_secs = days * 86_400 + (hour as i64) * 3600 + (minute as i64) * 60 + (second as i64);
     let utc_secs = local_secs - tz_offset_secs;
-    Ok(format_unix_utc(utc_secs, millis))
+    Ok((utc_secs, millis))
 }
 
 /// Optional normalizer: trims empty strings to `None`, normalizes non-empty strings.
@@ -276,5 +317,15 @@ mod tests {
         assert!(intervals_overlap(Some(t1), Some(t3), Some(t2), None));
         // Timeless interval overlaps everything
         assert!(intervals_overlap(None, None, Some(t2), Some(t3)));
+    }
+
+    #[test]
+    fn next_monotonic_utc_advances_past_future_or_same_ms() {
+        let future = "2099-12-31T23:59:59.999Z";
+        assert_eq!(next_monotonic_utc(future), "2100-01-01T00:00:00.000Z");
+        let mid = "2099-06-15T12:00:00.123Z";
+        assert_eq!(next_monotonic_utc(mid), "2099-06-15T12:00:00.124Z");
+        let past = "2020-01-01T00:00:00.000Z";
+        assert!(next_monotonic_utc(past).as_str() > past);
     }
 }

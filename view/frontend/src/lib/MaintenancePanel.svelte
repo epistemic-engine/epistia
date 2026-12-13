@@ -205,7 +205,7 @@
     <div class="maint-stats">
       <div class="stat-tile"><div class="val">{health.content_nodes}</div><div class="lbl">Content Nodes</div></div>
       <div class="stat-tile"><div class="val" style="color:var(--ok)">{health.confirmed_edges}</div><div class="lbl">Confirmed Edges</div></div>
-      <div class="stat-tile"><div class="val" style="color:var(--warn)">{health.proposed_edges}</div><div class="lbl">Proposed ({health.unjudged_edges} unjudged)</div></div>
+      <div class="stat-tile"><div class="val" style="color:var(--warn)">{health.tentative_edges ?? 0} / {health.proposed_edges}</div><div class="lbl">Tentative / Proposed ({health.unjudged_edges} unjudged)</div></div>
       <div class="stat-tile"><div class="val" style="color:var(--accent)">{health.variant_links}</div><div class="lbl">Variant / Alias Links</div></div>
       <div class="stat-tile"><div class="val" style="color:var(--violet)">{health.label_tags}</div><div class="lbl">Relation Tags ({health.untagged_relations} untagged)</div></div>
       <div class="stat-tile"><div class="val" style="color:{health.open_contradictions > 0 ? 'var(--bad)' : 'var(--ok)'}">{health.open_contradictions}</div><div class="lbl">Open Contradictions</div></div>

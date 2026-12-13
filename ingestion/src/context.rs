@@ -294,7 +294,15 @@ async fn load_edges_touching(
     let mut out = Vec::new();
     let rows = c
         .store()
-        .resolved_edges(ns, &[epistia::EdgeStatus::Confirmed, epistia::EdgeStatus::Proposed], None)
+        .resolved_edges(
+            ns,
+            &[
+                epistia::EdgeStatus::Confirmed,
+                epistia::EdgeStatus::Tentative,
+                epistia::EdgeStatus::Proposed,
+            ],
+            None,
+        )
         .await
         .unwrap_or_default();
     for row in rows {

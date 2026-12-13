@@ -1,0 +1,25 @@
+\begin{table*}[!ht]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{\textbf{Per-model point estimates with 95\% confidence intervals.} Binomial proportions (Tasks~1, 2, 3A and \textsc{SciFact}) use Wilson score 95\% CIs (avoiding degenerate zero-width intervals on small $N$); \textsc{LoCoMo} AUROC uses a 10{,}000-resample percentile bootstrap. Denominators: Task~1 clear edges $N=40$; Task~2 absent without \texttt{none} $N=10$; Task~3A $N=15$; \textsc{SciFact} $N=300$ ($N=297$ for \texttt{MS Dec-1.1}); \textsc{LoCoMo} hit subset $N=706$.}
+\label{tab:ci_models}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Model} & \textbf{T1 Bin.\ Acc (\%)} & \textbf{T2 No-\texttt{none} Halluc.\ (\%)} & \textbf{T3A OW Acc (\%)} & \textbf{SciFact Acc (\%)} & \textbf{LoCoMo AUROC} \\
+\midrule
+Jev 1.14 & 80.0 [65.2, 89.5] & 70 [40, 89] & 73.3 [48.0, 89.1] & --- & 0.965 [0.950, 0.978] \\
+Gemini Dec-1 & 90.0 [76.9, 96.0] & 80 [49, 94] & 73.3 [48.0, 89.1] & 81.0 [76.2, 85.0] & 0.976 [0.964, 0.986] \\
+GPT-6 Luna & 92.5 [80.1, 97.4] & 40 [17, 69] & 86.7 [62.1, 96.3] & --- & --- \\
+MS Dec-1.1 & 97.5 [87.1, 99.6] & 30 [11, 60] & 66.7 [41.7, 84.8] & 80.1 [75.2, 84.3] & --- \\
+Liquid d1.3 & 100.0 [91.2, 100.0] & 60 [31, 83] & 100.0 [79.6, 100.0] & 83.0 [78.3, 86.8] & 0.979 [0.968, 0.988] \\
+Pplx v1.3 & 97.5 [87.1, 99.6] & 80 [49, 94] & 93.3 [70.2, 98.8] & 84.3 [79.8, 88.0] & 0.979 [0.969, 0.988] \\
+Kev 9B (loc) & 87.5 [73.9, 94.5] & 20 [6, 51] & 93.3 [70.2, 98.8] & 79.7 [74.8, 83.8] & --- \\
+DeepSeek Chat & 100.0 [91.2, 100.0] & 10 [2, 40] & 60.0 [35.7, 80.2] & 84.0 [79.4, 87.7] & 0.933 [0.914, 0.950] \\
+Gem 3.5 FL & 100.0 [91.2, 100.0] & 10 [2, 40] & 40.0 [19.8, 64.3] & 78.7 [73.7, 82.9] & 0.892 [0.870, 0.914] \\
+DeBERTa-v3-L NLI & 97.5 [87.1, 99.6] & --- & 73.3 [48.0, 89.1] & 76.3 [71.2, 80.8] & --- \\
+MiniCheck-RoBERTa-L & 90.0 [76.9, 96.0] & --- & 53.3 [30.1, 75.2] & 62.3 [56.7, 67.6] & --- \\
+MiniCheck-DeBERTa-L & 77.5 [62.5, 87.7] & --- & 46.7 [24.8, 69.9] & 60.3 [54.7, 65.7] & --- \\
+\bottomrule
+\end{tabular}
+\end{table*}

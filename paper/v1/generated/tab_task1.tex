@@ -1,0 +1,25 @@
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\caption{\textbf{Task 1: Grounded Edge Entailment and Inference Efficiency across 9 Models.} \textbf{Denominators:} Bin.\ Acc, ECE, Brier (at $p \ge 0.50$), and Selective Accuracy at $m=0.30$ (\textbf{Sel@.3 (Cov)}) are computed over the $N=40$ clear edges (20 entailed + 20 contradicted); \textbf{FP-Ent.}\ is computed over the $N=40$ non-entailed edges ($N=39$ for \texttt{DeepSeek Chat} due to parse error \texttt{E43}) at $p \ge 0.5+m=0.70$; p50/p95 wall-clock latency, \textbf{Out Tok}, and \textbf{Parse Err} span all $N=145$ calls ($N=144$ parsed for \texttt{DeepSeek Chat}). All 7 decision models achieve 0.0\% FP-Ent.\ and zero parse failures across 1{,}015/1{,}015 calls.}
+\label{tab:task1}
+\begin{tabular}{llrrrrrrrrr}
+\toprule
+\textbf{Model} & \textbf{Family} & \textbf{Bin.\ Acc $\uparrow$} & \textbf{ECE $\downarrow$} & \textbf{Brier $\downarrow$} & \textbf{Sel@.3 (Cov)} & \textbf{FP-Ent.\ $\downarrow$} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{Out Tok$^*$} & \textbf{Err} \\
+\midrule
+Jev 1.14 & Cloud Dec. & 80.0\% & 0.190 & 0.096 & \textbf{100\%} (77.5\%) & 0.0\% & \textbf{203} & 297 & 5,158$^*$ & 0 \\
+Gemini Dec-1 & Cloud Dec. & 90.0\% & 0.136 & 0.059 & \textbf{100\%} (77.5\%) & 0.0\% & 271 & 386 & 0 & 0 \\
+GPT-6 Luna & Cloud Dec. & 92.5\% & 0.103 & 0.050 & \textbf{100\%} (80.0\%) & 0.0\% & 317 & 441 & 0 & 0 \\
+MS Dec-1.1 & Cloud Dec. & 97.5\% & \textbf{0.058} & 0.019 & \textbf{100\%} (90.0\%) & 0.0\% & 298 & 668 & 160$^*$ & 0 \\
+Liquid d1.3 & Cloud Dec. & \textbf{100.0\%} & 0.068 & \textbf{0.009} & \textbf{100\%} (92.5\%) & 0.0\% & 351 & 565 & 0 & 0 \\
+Pplx v1.3 & Cloud Dec. & 97.5\% & 0.061 & 0.017 & \textbf{100\%} (87.5\%) & 0.0\% & 208 & 299 & 160$^*$ & 0 \\
+Kev 9B (loc) & Local Dec. & 87.5\% & 0.120 & 0.081 & 94\% (87.5\%) & 0.0\% & 539 & 691 & 0 & 0 \\
+DeepSeek Chat & Chat Judge & \textbf{100.0\%} & 0.095 & 0.028 & \textbf{100\%} (90.0\%) & 0.0\% & 509 & 701 & 5,812 & \textbf{1} \\
+Gem 3.5 FL & Chat Judge & \textbf{100.0\%} & 0.088 & 0.044 & \textbf{100\%} (82.5\%) & 0.0\% & 418 & 564 & 6,170 & 0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\textwidth}{\scriptsize $^*$No decision model generates autoregressive output tokens; OpenRouter reports synthetic billing counts in \texttt{usage.completion\_tokens} (1 token/question $=160$ across 145 calls for \texttt{MS Dec-1.1} and \texttt{Pplx v1.3}; serialized JSON response payload $=5{,}158$ for \texttt{Jev 1.14}). Latencies are client wall-clock times across distinct gateways (OpenRouter proxy, native Google API, native DeepSeek API, and a local 16\,GB Ollama host).}
+\end{table*}

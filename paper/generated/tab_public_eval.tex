@@ -1,8 +1,8 @@
 \begin{table*}[t]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\caption{\textbf{Large-Scale Public Validation on \textsc{SciFact} Dev ($N=300$, 3-Way Open-World) and \textsc{LoCoMo}-Adversarial ($N=892$: All 446 Cat-5 Adversarial + 446 Stratified Cat 1--4 Answerable).} \textbf{Top (\textsc{SciFact}):} Zero-shot 2-question decomposition ($m=0.20$) matches or beats both Chat LLM-as-Judge baselines with $2\times$ lower latency and far higher selective coverage (84--92\% vs.\ 52--67\%). \textbf{Bottom (\textsc{LoCoMo}):} Under BM25 + \texttt{qwen3-embedding:4b} RRF retrieval (Recall@8+win $= 79.1\%$), both Chat LLM-as-Judge baselines suffer \emph{probability quantization collapse} (only 0.1--0.4\% of scores in $(0.2, 0.8)$), capping AUROC at 0.892--0.933 and preventing margin gating from improving selective accuracy at $m=0.30$ (89.5--90.3\% at 100\% coverage). All four cloud decision models achieve AUROC $0.965\text{--}0.979$, Brier $0.057\text{--}0.080$, and lift selective accuracy to 94.4--95.5\%.}
+\setlength{\tabcolsep}{2.1pt}
+\caption{\textbf{Public benchmarks: \textsc{SciFact} Dev ($N=300$, 3-way) and \textsc{LoCoMo}-Adversarial ($N=892$: all 446 Category-5 unanswerable + 446 stratified answerable).} \textbf{Panel A:} all models use the two-question mapping at $m=0.20$; NLI cross-encoders (bottom block) run locally on CPU over sentence-aligned 400-token document chunks (\texttt{DeBERTa-v3-L NLI} uses simplex-consistent chunks; binary \textsc{MiniCheck} models lack a native contradiction head---see text for their binary \texttt{SUPPORT} parity). 3-way accuracy among the top models does not differ significantly (\texttt{Pplx v1.3} vs.\ \texttt{DeepSeek Chat}: McNemar $p=1.0$); the difference lies in \emph{selective coverage}. \textbf{Panel B:} under identical hybrid retrieval (Recall@8+win $=79.1\%$), both chat judges concentrate almost all probability mass at the extremes and reach significantly lower AUROC than every decision model (paired bootstrap, Table~\ref{tab:stats}). NLI encoders are omitted from Panel~B because multi-turn dialogue answerability ($\sim$1{,}300 tokens) exceeds their 512-token window and $(\text{premise}, \text{hypothesis})$ format.}
 \label{tab:public}
 \begin{tabular}{lrrrrrrr}
 \toprule
@@ -17,6 +17,10 @@ Pplx v1.3 & \textbf{84.3\%} & \textbf{83.8\%} & 4.5\% & 0.088 & 90.5\% (91\%) & 
 Kev 9B (loc) & 79.7\% & 78.2\% & 14.3\% & 0.089 & 85.3\% (82\%) & 1965 & 0 \\
 DeepSeek Chat & 84.0\% & \textbf{83.8\%} & 9.8\% & 0.076 & 88.1\% (67\%) & 501 & 13,198 \\
 Gem 3.5 FL & 78.7\% & 76.6\% & 3.6\% & 0.088 & 82.8\% (52\%) & 450 & 17,534 \\
+\cmidrule(lr){1-8}
+DeBERTa-v3-L NLI & 76.3\% & 75.0\% & 11.6\% & 0.174 & 79.8\% (92\%) & 368 & 0 \\
+MiniCheck-RoBERTa-L & 62.3\% & 56.7\% & 1.8\% & 0.226 & 68.6\% (90\%) & 507 & 0 \\
+MiniCheck-DeBERTa-L & 60.3\% & 50.4\% & 2.7\% & 0.235 & 67.0\% (88\%) & 781 & 0 \\
 \midrule
 \multicolumn{8}{l}{\textbf{Panel B: \textsc{LoCoMo}-Adversarial ($N=892$: 446 Cat-5 Adv.\ + 446 Cat 1--4 Ans.; $m=0.20$, Hit Subset $N=706$)}} \\
 \midrule
@@ -30,5 +34,5 @@ DeepSeek Chat & 96.0\% & 84.5\% & 0.933 & 0.086 & 90.3\% (100\%) & \textbf{0.1\%
 Gem 3.5 FL & 97.3\% & 80.3\% & 0.892 & 0.106 & 89.5\% (100\%) & \textbf{0.4\%} & 377 \\
 \bottomrule
 \end{tabular}
-\par\vspace{2pt}\parbox{\textwidth}{\scriptsize $^*$OpenRouter synthetic billing tokens (1 per evaluated question, i.e., 2 per 2-question pass; zero prose generated). $^\dagger$\texttt{MS Dec-1.1}: $N=297$ (3 HTTP 429 rate limits on items 502, 1175, 1290).}
+\par\vspace{2pt}\parbox{\textwidth}{\scriptsize $^*$OpenRouter synthetic billing tokens (1 per evaluated question, i.e., 2 per 2-question pass; zero prose generated). $^\dagger$\texttt{MS Dec-1.1}: $N=297$ (3 HTTP 429 rate limits on items 502, 1175, 1290). Local NLI CPU latencies (24 threads) are not directly comparable to datacenter-GPU API latencies ($\sim$5--15\,ms on a single GPU).}
 \end{table*}

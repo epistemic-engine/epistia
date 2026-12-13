@@ -1,8 +1,8 @@
 \begin{table*}[t]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\caption{\textbf{Tasks 3A \& 3B: Open-World Negation Decomposition ($N=15$) and Contradiction Detection ($N=15$, $m=0.20$).} With Epistia's 2-question atomic decomposition (\texttt{positive} + \texttt{explicit\_refutation} in one forward pass), \texttt{Liquid d1.3} reaches 100.0\% 3-way Open-World accuracy and \texttt{Pplx v1.3} and local \texttt{Kev 9B} reach 93.3\%, substantially outperforming both Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat}: 60.0\%, \texttt{Gem 3.5 FL}: 40.0\%). Eight of nine models achieve 0.0\% false positives on non-exclusive relations and distinct-scope pairs.}
+\setlength{\tabcolsep}{2.25pt}
+\caption{\textbf{Tasks 3A and 3B: Open-World negation ($N=15$) and contradiction detection ($N=15$, $m=0.20$).} Task~3A uses the two-question protocol (\texttt{positive} + \texttt{explicit\_refutation}). For the 3-way NLI model the two probabilities are its entailment and contradiction heads; binary \textsc{MiniCheck} models have no contradiction head and are tested via a negated hypothesis to illustrate that limitation. One item $=6.7$\,pp; after Holm--Bonferroni correction across six Task~3A tests, only \texttt{Liquid d1.3} vs.\ \texttt{Gem 3.5 FL} remains significant ($p_H=0.023$; Table~\ref{tab:stats}). P4 is not applicable to binary checkers (---).}
 \label{tab:task3}
 \begin{tabular}{lrrrrrr}
 \toprule
@@ -17,6 +17,10 @@ Pplx v1.3 & 93.3\% & 0.0\% & 80.0\% & 88.9\% & 0.0\% & 0.0\% \\
 Kev 9B (loc) & 93.3\% & 0.0\% & 80.0\% & 80.0\% & 20.0\% & 0.0\% \\
 DeepSeek Chat & 60.0\% & 0.0\% & 100.0\% & \textbf{100.0\%} & 0.0\% & 0.0\% \\
 Gem 3.5 FL & 40.0\% & 0.0\% & 100.0\% & \textbf{100.0\%} & 0.0\% & 0.0\% \\
+\midrule
+DeBERTa-v3-L NLI & 73.3\% & 0.0\% & 80.0\% & 53.3\% & 100.0\% & 20.0\% \\
+MiniCheck-RoBERTa-L & 53.3\% & 0.0\% & --- & --- & --- & --- \\
+MiniCheck-DeBERTa-L & 46.7\% & 0.0\% & --- & --- & --- & --- \\
 \bottomrule
 \end{tabular}
 \end{table*}

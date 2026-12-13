@@ -68,15 +68,15 @@ EPISTIA_TEST_POSTGRES_URL=postgres://epistia:epistia@127.0.0.1:55432/epistia_tes
   cargo test -p epistia --features postgres --test store_parity
 ```
 
-## Core Capabilities
+## Core Capabilities (Schema v10)
 
 | Area | Key APIs | Highlights |
 |---|---|---|
-| **Graph & Search** | `add_node`, `update_node`, `get_node_by_slug`, `recall`, `expand`, `ppr_rank` | Hybrid BM25 + vector RRF, bidirectional multi-hop traversal, Personalized PageRank, bi-temporal `as_of`, overlay `layers` |
-| **Structured Metadata** | `Node::props`, `PropsPatch::{Merge, Replace, Clear}`, `query_nodes(NodeFilter)` | Pure domain metadata strictly outside `body` / FTS / embeddings (0 embedder calls on metadata-only updates) |
-| **Soft-Delete & Batches** | `soft_delete_node`, `restore_node`, `apply_batch(Vec<BatchOp>)`, `diff_upsert_source` | Frees deleted slugs immediately via partial unique index; atomic multi-op transactions with full rollback; deterministic 0-LLM bi-temporal `v1 → v2` source sync |
-| **Epistemic Verification** | `entail_pending`, `reason`, `check_contradictions`, `corroboration` | Margin-gated entailment & choice (with explicit `"none"`), multi-source log-odds corroboration, conflict tracking |
-| **Isolated App State** | `db.app()?` → `put_document`, `append_message`, `record_audit_event`, `undo_last` / `redo_last` | Dedicated `app_*` tables in the same DB; never pollutes graph search, reasoning, or Studio |
+| **Graph & Search** | `add_node`, `update_node`, `get_node_by_slug`, `recall`, `expand`, `ppr_rank` | Hybrid multilingual BM25 (`unicode61 remove_diacritics 2`) + vector RRF, bidirectional multi-hop traversal, Personalized PageRank, full bi-temporal `as_of` × `known_at`, overlay `layers` |
+| **Structured Metadata & Aliasing** | `Node::props`, `Edge::props`, `PropsPatch::{Merge, Replace, Clear}`, `query_nodes`, `query_edges`, `alias_node` / `unalias_node` | Pure domain metadata strictly outside `body` / FTS / embeddings (0 embedder calls on metadata-only updates); reversible 1-hop `node_alias` preserving raw provenance |
+| **Bi-Temporal History & Batches** | `get_node_at`, `node_history`, `edge_history`, `soft_delete_node`, `restore_node`, `apply_batch`, `diff_upsert_source` | Append-only `node_version` & `edge_history` for exact `known_at` reconstruction; frees deleted slugs via partial unique index; atomic multi-op transactions & deterministic 0-LLM `v1 → v2` source sync |
+| **Epistemic Verification** | `entail_pending`, `reason`, `check_contradictions`, `corroboration` | Explicit 5-state lifecycle (`proposed`, `tentative`, `confirmed`, `rejected`, `superseded`), margin-gated entailment & choice (with explicit `"none"`), positive-only damped log-odds corroboration, conflict tracking |
+| **Isolated App State** | `db.app()?` → `put_document`, `append_message`, `record_audit_event`, `undo_last` / `redo_last` | Dedicated `app_*` tables in the same DB; never pollutes graph search, reasoning, or Studio; Undo/Redo keeps `node_version`/`edge_history` strictly append-only |
 
 ## Further Reading
 

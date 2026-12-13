@@ -197,6 +197,7 @@ async fn update_node_zero_reembed_for_props_slug_kind_and_noop_text() {
             slug: epistia::SlugPatch::Set("concept-belastingplichtige".into()),
             kind: Some("concept".into()),
             props: Some(PropsPatch::Merge(json!({ "version": 2 }))),
+            ..Default::default()
         },
     )
     .await
@@ -808,4 +809,146 @@ async fn contradict_batch_groups_multiple_overlapping_pairs_into_single_c1_call(
     // Disjoint temporal pair is resolved deterministically with 0 judge questions
     assert_eq!(results[3].2.value, epistia::judge::AnswerValue::Bool(false));
     assert!(results[3].3.is_none());
+}
+
+#[tokio::test]
+async fn edge_props_validation_rfc7396_merge_query_expand_and_undo_redo() {
+    use epistia::app::{capture_graph_bundle, redo_last, undo_last, NewAuditEvent};
+    use epistia::{Edge, EdgeFilter, EdgeStatus, EdgeUpdate, ExpandOpts, Node, PropFilter, PropsPatch};
+    use serde_json::json;
+
+    let c = Epistia::builder()
+        .sqlite(":memory:")
+        .namespace("qual")
+        .build()
+        .await
+        .unwrap();
+
+    let model = c.add_node(Node::new("entity", "Liquid d1.3", "Decision model")).await.unwrap();
+    let bench_sf = c.add_node(Node::new("entity", "SciFact", "Scientific claim benchmark")).await.unwrap();
+    let bench_lm = c.add_node(Node::new("entity", "LoCoMo", "Long-context memory benchmark")).await.unwrap();
+    let rel = c.add_node(Node::new("relation", "evaluated_on", "Model evaluated on benchmark")).await.unwrap();
+
+    // Validation rejects non-object edge.props
+    let bad = Edge::proposed(&model, &rel, &bench_sf).props(json!(["not-an-object"]));
+    assert!(c.add_edge(bad).await.is_err());
+
+    // Add two qualified edges with distinct scopes
+    let e_sf = c
+        .add_edge(Edge {
+            status: EdgeStatus::Confirmed,
+            ..Edge::proposed(&model, &rel, &bench_sf).props(json!({
+                "dataset": "SciFact",
+                "metric": "3-way-acc",
+                "score": 0.83,
+                "split": "dev"
+            }))
+        })
+        .await
+        .unwrap();
+    let e_lm = c
+        .add_edge(Edge {
+            status: EdgeStatus::Confirmed,
+            ..Edge::proposed(&model, &rel, &bench_lm).props(json!({
+                "dataset": "LoCoMo",
+                "metric": "auroc",
+                "score": 0.979,
+                "split": "adversarial"
+            }))
+        })
+        .await
+        .unwrap();
+    c.store().set_edge_judgement("qual", &e_sf, 0.91, "confirmed").await.unwrap();
+
+    // query_edges with PropFilter
+    let high_scores = c
+        .query_edges(
+            &EdgeFilter::new()
+                .rel_label("evaluated_on")
+                .prop(PropFilter::Gte("score".into(), json!(0.90))),
+        )
+        .await
+        .unwrap();
+    assert_eq!(high_scores.len(), 1);
+    assert_eq!(high_scores[0].id, e_lm);
+    assert_eq!(high_scores[0].props.as_ref().unwrap()["dataset"], "LoCoMo");
+
+    // ExpandOpts::edge_prop filters traversal deterministically
+    let sub_sf = c
+        .expand(
+            ExpandOpts::from(&[&model])
+                .hops(1)
+                .edge_prop(PropFilter::Eq("dataset".into(), json!("SciFact"))),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sub_sf.edges.len(), 1);
+    assert_eq!(sub_sf.edges[0].id, e_sf);
+    assert_eq!(sub_sf.edges[0].props.as_ref().unwrap()["split"], "dev");
+    assert!(sub_sf.nodes.iter().any(|n| n.id == bench_sf));
+    assert!(!sub_sf.nodes.iter().any(|n| n.id == bench_lm));
+
+    // RFC 7396 merge patch on edge.props + atomic Undo/Redo preserving props & judge_p
+    let before = capture_graph_bundle(&c, &[model.clone(), bench_sf.clone()], std::slice::from_ref(&e_sf))
+        .await
+        .unwrap();
+    assert!(c
+        .update_edge(
+            &e_sf,
+            &EdgeUpdate::merge_props(json!({
+                "score": 0.843,
+                "split": null,
+                "verified_by": "peer-review"
+            })),
+        )
+        .await
+        .unwrap());
+    let after = capture_graph_bundle(&c, &[model.clone(), bench_sf.clone()], std::slice::from_ref(&e_sf))
+        .await
+        .unwrap();
+    let updated = c.store().get_edge("qual", &e_sf).await.unwrap().unwrap();
+    let up = updated.props.as_ref().unwrap();
+    assert_eq!(up["dataset"], "SciFact");
+    assert_eq!(up["score"], 0.843);
+    assert!(up.get("split").is_none(), "null in RFC 7396 merge patch must delete key");
+    assert_eq!(up["verified_by"], "peer-review");
+
+    // Record audit event, undo, verify original props & judge_p restored, then redo!
+    let app = c.app_store().expect("sqlite has AppStore");
+    app.record_audit_event(
+        "qual",
+        NewAuditEvent {
+            scope: "test".into(),
+            actor: "agent".into(),
+            origin: "manual".into(),
+            action: "update_edge_props".into(),
+            summary: "Patch SciFact edge qualifiers".into(),
+            target_ids: vec![e_sf.clone()],
+            meta_json: json!({}),
+            before,
+            after,
+            undoable: true,
+            linked_event_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    undo_last(&c, "agent").await.unwrap().expect("undoable");
+    let undone = c.store().get_edge("qual", &e_sf).await.unwrap().unwrap();
+    assert_eq!(undone.props.as_ref().unwrap()["score"], 0.83);
+    assert_eq!(undone.props.as_ref().unwrap()["split"], "dev");
+    assert!((undone.judge_p.unwrap() - 0.91).abs() < 1e-6);
+
+    redo_last(&c, "agent").await.unwrap().expect("redoable");
+    let redone = c.store().get_edge("qual", &e_sf).await.unwrap().unwrap();
+    assert_eq!(redone.props.as_ref().unwrap()["score"], 0.843);
+    assert!(redone.props.as_ref().unwrap().get("split").is_none());
+    assert!((redone.judge_p.unwrap() - 0.91).abs() < 1e-6);
+
+    // Clear props via Replace(None)
+    c.update_edge(&e_sf, &EdgeUpdate { props: Some(PropsPatch::Replace(None)), ..Default::default() })
+        .await
+        .unwrap();
+    assert!(c.store().get_edge("qual", &e_sf).await.unwrap().unwrap().props.is_none());
 }

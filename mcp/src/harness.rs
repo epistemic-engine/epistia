@@ -332,10 +332,11 @@ struct StateArgs {
     next_steps: Option<Vec<String>>,
     open_questions: Option<Vec<String>>,
     data: Option<Value>,
-    // Audit / undo / trash fields
+    // Audit / undo / trash / history fields
     scope: Option<String>,
     actor: Option<String>,
     node_id: Option<String>,
+    edge_id: Option<String>,
     #[serde(default = "default_state_limit")]
     limit: usize,
 }
@@ -551,8 +552,38 @@ pub async fn tool_state(state: &McpState, args: Value) -> Result<Value, String> 
                 "outcome": outcome,
             }))
         }
+        "node_history" => {
+            let nid = p
+                .node_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or("epistia_state action='node_history' requires `node_id`")?;
+            let versions = c.node_history(nid).await.map_err(|e| e.to_string())?;
+            Ok(json!({
+                "db": db_name,
+                "namespace": ns,
+                "node_id": nid,
+                "versions": versions,
+            }))
+        }
+        "edge_history" => {
+            let eid = p
+                .edge_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or("epistia_state action='edge_history' requires `edge_id`")?;
+            let versions = c.edge_history(eid).await.map_err(|e| e.to_string())?;
+            Ok(json!({
+                "db": db_name,
+                "namespace": ns,
+                "edge_id": eid,
+                "versions": versions,
+            }))
+        }
         other => Err(format!(
-            "unknown epistia_state action '{other}'; expected save_handoff, get_handoff, put_doc, get_doc, list_docs, delete_doc, audit_log, undo, redo, trash_list, or trash_restore"
+            "unknown epistia_state action '{other}'; expected save_handoff, get_handoff, put_doc, get_doc, list_docs, delete_doc, audit_log, undo, redo, trash_list, trash_restore, node_history, or edge_history"
         )),
     }
 }

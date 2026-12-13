@@ -287,7 +287,7 @@ pub(crate) async fn find_synonym_edge_for_corroboration(
         .await
         .map_err(|e| e.to_string())?;
     // Never corroborate onto closed/superseded or rejected historical edges.
-    between.retain(|e| matches!(e.status.as_str(), "confirmed" | "proposed"));
+    between.retain(|e| matches!(e.status.as_str(), "confirmed" | "tentative" | "proposed"));
     if between.is_empty() {
         return Ok(None);
     }
@@ -305,13 +305,14 @@ pub(crate) async fn find_synonym_edge_for_corroboration(
     let incoming_stem = canonical_active_rel_stem(rel_label);
     let incoming_passive = is_passive_rel_label(rel_label);
 
-    // Prefer confirmed > proposed, then highest judge_p.
+    // Prefer confirmed > tentative > proposed, then highest judge_p.
     let mut ordered = between;
     ordered.sort_by(|a, b| {
         let rank = |st: &str| match st {
             "confirmed" => 0u8,
-            "proposed" => 1,
-            _ => 2,
+            "tentative" => 1,
+            "proposed" => 2,
+            _ => 3,
         };
         rank(&a.status).cmp(&rank(&b.status)).then_with(|| {
             b.judge_p
@@ -840,7 +841,7 @@ pub async fn persist_unit_extraction_in_layer(
     target_layer: &str,
 ) -> Result<Vec<String>, String> {
     let mut doc_entity_ids: HashMap<(String, String), String> = HashMap::new();
-    let mut cross_doc_cache: HashMap<(String, String), bool> = HashMap::new();
+    let mut cross_doc_cache: CrossDocMergeCache = HashMap::new();
     persist_unit_extraction_full(
         c,
         source_id,
@@ -859,6 +860,10 @@ pub async fn persist_unit_extraction_in_layer(
     )
     .await
 }
+
+/// Cached outcome of cross-document entity dedup judgement: `(merge, judge_p, decision_id)`.
+type CrossDocMergeDecision = (bool, Option<f64>, Option<String>);
+type CrossDocMergeCache = HashMap<(String, String), CrossDocMergeDecision>;
 
 struct CrossDocMergeCandidate {
     key: String,
@@ -894,15 +899,16 @@ async fn judge_cross_doc_merges(
     incoming_uri: &str,
     section_heading: &str,
     candidates: &[CrossDocMergeCandidate],
-    cross_doc_cache: &mut HashMap<(String, String), bool>,
-) -> Vec<bool> {
-    let mut decisions = vec![false; candidates.len()];
+    cross_doc_cache: &mut CrossDocMergeCache,
+) -> Vec<CrossDocMergeDecision> {
+    let mut decisions: Vec<CrossDocMergeDecision> =
+        vec![(false, None, None); candidates.len()];
     if candidates.is_empty() {
         return decisions;
     }
     let Some(judge) = c.judge_provider() else {
         // Offline fallback: without a judge, preserve deterministic merge behavior.
-        return vec![true; candidates.len()];
+        return vec![(true, None, None); candidates.len()];
     };
 
     // Resolve cached decisions first and collect only unique uncached `(key, existing_id)` pairs.
@@ -913,8 +919,8 @@ async fn judge_cross_doc_merges(
 
     for (idx, cand) in candidates.iter().enumerate() {
         let ck = (cand.key.clone(), cand.existing_id.clone());
-        if let Some(&cached) = cross_doc_cache.get(&ck) {
-            decisions[idx] = cached;
+        if let Some(cached) = cross_doc_cache.get(&ck) {
+            decisions[idx] = cached.clone();
             continue;
         }
         let entry = seen_pairs.entry(ck).or_default();
@@ -1019,16 +1025,20 @@ async fn judge_cross_doc_merges(
             qs = qs.noul(it.qid.clone(), it.prompt.clone());
         }
         if let Ok(jud) = epistia::reason::ask_logged(c.store(), judge.as_ref(), ns, &state, &qs, &ropts).await {
+            let did = jud.decision_id.clone();
             for it in batch {
-                let approved = jud.answers.get(&it.qid).is_some_and(|a| {
+                let ans = jud.answers.get(&it.qid);
+                let approved = ans.is_some_and(|a| {
                     matches!(a.value, AnswerValue::Bool(true)) && a.gate == Gate::Accepted
                 });
+                let jp = ans.and_then(|a| a.probabilities.get("true").copied().map(f64::from));
+                let res = (approved, jp, did.clone());
                 let cand = &candidates[it.cand_idx];
                 let ck = (cand.key.clone(), cand.existing_id.clone());
-                cross_doc_cache.insert(ck.clone(), approved);
+                cross_doc_cache.insert(ck.clone(), res.clone());
                 if let Some(idxs) = seen_pairs.get(&ck) {
                     for &i in idxs {
-                        decisions[i] = approved;
+                        decisions[i] = res.clone();
                     }
                 }
             }
@@ -1037,7 +1047,7 @@ async fn judge_cross_doc_merges(
             for it in batch {
                 let cand = &candidates[it.cand_idx];
                 let ck = (cand.key.clone(), cand.existing_id.clone());
-                cross_doc_cache.insert(ck.clone(), false);
+                cross_doc_cache.insert(ck.clone(), (false, None, None));
             }
         }
         start = end;
@@ -1061,7 +1071,7 @@ async fn persist_unit_extraction_full(
     judge_cross_doc_dedup: bool,
     allow_self_loops: bool,
     doc_entity_ids: &mut HashMap<(String, String), String>,
-    cross_doc_cache: &mut HashMap<(String, String), bool>,
+    cross_doc_cache: &mut CrossDocMergeCache,
 ) -> Result<Vec<String>, String> {
     let norm_layer = epistia::normalize_layer_name(target_layer).map_err(|e| e.to_string())?;
     let mut entity_ids: HashMap<String, String> = HashMap::new();
@@ -1109,6 +1119,8 @@ async fn persist_unit_extraction_full(
     let mut unmatched_index: HashMap<String, usize> = HashMap::new();
     let mut cross_doc_candidates: Vec<CrossDocMergeCandidate> = Vec::new();
     let mut cross_doc_index: HashMap<String, usize> = HashMap::new();
+    #[allow(clippy::type_complexity)]
+    let mut pending_aliases: Vec<(String, String, Option<f64>, Option<String>)> = Vec::new();
 
     for n in &ex.nodes {
         let label = n.label.trim();
@@ -1145,43 +1157,63 @@ async fn persist_unit_extraction_full(
             .await
             .map_err(|e| e.to_string())?
         {
-            let existing_node = if use_judge_cross_doc {
-                c.store()
-                    .get_node(c.namespace(), &core_id)
-                    .await
-                    .ok()
-                    .flatten()
-            } else {
-                None
-            };
-            let is_same_source = existing_node
+            let canon_id = c
+                .resolve_canonical_node_id(&core_id)
+                .await
+                .unwrap_or(core_id);
+            let existing_node = c
+                .store()
+                .get_node(c.namespace(), &canon_id)
+                .await
+                .ok()
+                .flatten();
+            let existing_src = existing_node
                 .as_ref()
-                .is_some_and(|en| en.source_id.as_deref() == Some(source_id));
+                .and_then(|en| en.source_id.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let is_cross_source = existing_src.is_some_and(|sid| sid != source_id);
 
-            if !use_judge_cross_doc || is_same_source {
-                entity_ids.insert(key, core_id.clone());
-                doc_entity_ids.insert(doc_key, core_id.clone());
+            if !is_cross_source {
+                // Same-source repeat or unsourced seed node: reuse directly on the same node.
+                entity_ids.insert(key, canon_id.clone());
+                doc_entity_ids.insert(doc_key, canon_id.clone());
                 report.nodes_reused += 1;
-                if touched_seen.insert(core_id.clone()) {
-                    touched_ids.push(core_id.clone());
+                if touched_seen.insert(canon_id.clone()) {
+                    touched_ids.push(canon_id.clone());
                 }
-                record_mention(&core_id, n.quote.as_deref());
+                record_mention(&canon_id, n.quote.as_deref());
+                continue;
+            }
+
+            let id = uuid::Uuid::now_v7().to_string();
+            let node = Node::new(kind.to_string(), label.to_string(), n.body.trim().to_string())
+                .id(&id)
+                .source_id(source_id)
+                .layer(&norm_layer);
+
+            if !use_judge_cross_doc {
+                // Cross-source exact match without judge: create reversible document-local node + `node_alias`.
+                entity_ids.insert(key, id.clone());
+                doc_entity_ids.insert(doc_key, id.clone());
+                pending_unembedded.push(node);
+                pending_aliases.push((id.clone(), canon_id.clone(), None, None));
+                report.nodes_reused += 1;
+                if touched_seen.insert(canon_id.clone()) {
+                    touched_ids.push(canon_id.clone());
+                }
+                record_mention(&id, n.quote.as_deref());
                 continue;
             }
 
             if let Some(en) = existing_node {
-                let id = uuid::Uuid::now_v7().to_string();
-                let node = Node::new(kind.to_string(), label.to_string(), n.body.trim().to_string())
-                    .id(&id)
-                    .source_id(source_id)
-                    .layer(&norm_layer);
                 let cd_idx = cross_doc_candidates.len();
                 cross_doc_index.insert(key.clone(), cd_idx);
                 cross_doc_candidates.push(CrossDocMergeCandidate {
                     key,
                     node,
                     quotes: vec![n.quote.clone()],
-                    existing_id: core_id,
+                    existing_id: canon_id,
                     existing_label: en.label,
                     existing_kind: en.kind,
                     existing_body: en.body,
@@ -1270,31 +1302,62 @@ async fn persist_unit_extraction_full(
                 }
 
                 if let Some((canonical_id, sim, is_intra_unit)) = best_match {
-                    let existing_node = if !is_intra_unit && use_judge_cross_doc {
+                    let canon_id = if is_intra_unit {
+                        canonical_id
+                    } else {
+                        c.resolve_canonical_node_id(&canonical_id)
+                            .await
+                            .unwrap_or(canonical_id)
+                    };
+                    let existing_node = if !is_intra_unit {
                         c.store()
-                            .get_node(c.namespace(), &canonical_id)
+                            .get_node(c.namespace(), &canon_id)
                             .await
                             .ok()
                             .flatten()
                     } else {
                         None
                     };
-                    let is_same_source = is_intra_unit
-                        || existing_node
-                            .as_ref()
-                            .is_some_and(|en| en.source_id.as_deref() == Some(source_id));
+                    let existing_src = existing_node
+                        .as_ref()
+                        .and_then(|en| en.source_id.as_deref())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    let is_cross_source = !is_intra_unit && existing_src.is_some_and(|sid| sid != source_id);
 
-                    if !use_judge_cross_doc || is_same_source {
+                    if !is_cross_source {
                         let doc_key = (key.clone(), norm_key(&node.kind));
-                        entity_ids.insert(key, canonical_id.clone());
-                        doc_entity_ids.insert(doc_key, canonical_id.clone());
+                        entity_ids.insert(key, canon_id.clone());
+                        doc_entity_ids.insert(doc_key, canon_id.clone());
                         report.nodes_reused += 1;
                         report.nodes_semantically_merged += 1;
-                        if touched_seen.insert(canonical_id.clone()) {
-                            touched_ids.push(canonical_id.clone());
+                        if touched_seen.insert(canon_id.clone()) {
+                            touched_ids.push(canon_id.clone());
                         }
                         for q in quotes {
-                            record_mention(&canonical_id, q.as_deref());
+                            record_mention(&canon_id, q.as_deref());
+                        }
+                        continue;
+                    }
+
+                    if !use_judge_cross_doc {
+                        // Cross-source semantic match without judge: create reversible document-local node + `node_alias`.
+                        let local_id = node
+                            .id
+                            .clone()
+                            .unwrap_or_else(|| uuid::Uuid::now_v7().to_string());
+                        let doc_key = (key.clone(), norm_key(&node.kind));
+                        entity_ids.insert(key, local_id.clone());
+                        doc_entity_ids.insert(doc_key, local_id.clone());
+                        pending_preembedded.push((node, Some(vec)));
+                        pending_aliases.push((local_id.clone(), canon_id.clone(), None, None));
+                        report.nodes_reused += 1;
+                        report.nodes_semantically_merged += 1;
+                        if touched_seen.insert(canon_id.clone()) {
+                            touched_ids.push(canon_id.clone());
+                        }
+                        for q in quotes {
+                            record_mention(&local_id, q.as_deref());
                         }
                         continue;
                     }
@@ -1304,7 +1367,7 @@ async fn persist_unit_extraction_full(
                             key,
                             node,
                             quotes,
-                            existing_id: canonical_id,
+                            existing_id: canon_id,
                             existing_label: en.label,
                             existing_kind: en.kind,
                             existing_body: en.body,
@@ -1364,11 +1427,30 @@ async fn persist_unit_extraction_full(
             cross_doc_cache,
         )
         .await;
-        for (cand, approved) in cross_doc_candidates.into_iter().zip(approvals) {
+        for (cand, (approved, judge_p, decision_id)) in
+            cross_doc_candidates.into_iter().zip(approvals)
+        {
             let doc_key = (cand.key.clone(), norm_key(&cand.node.kind));
-            let resolved_id = if approved {
-                entity_ids.insert(cand.key, cand.existing_id.clone());
-                doc_entity_ids.insert(doc_key, cand.existing_id.clone());
+            let local_id = cand
+                .node
+                .id
+                .clone()
+                .unwrap_or_else(|| uuid::Uuid::now_v7().to_string());
+            if let Some(vec) = cand.vec {
+                pending_preembedded.push((cand.node, Some(vec)));
+            } else {
+                pending_unembedded.push(cand.node);
+            }
+            entity_ids.insert(cand.key, local_id.clone());
+            doc_entity_ids.insert(doc_key, local_id.clone());
+            let touched_id = if approved {
+                // Reversible cross-document merge: link document-local node -> canonical node via `node_alias`.
+                pending_aliases.push((
+                    local_id.clone(),
+                    cand.existing_id.clone(),
+                    judge_p,
+                    decision_id,
+                ));
                 report.nodes_reused += 1;
                 report.cross_doc_merges_approved += 1;
                 if !cand.exact_label {
@@ -1376,27 +1458,15 @@ async fn persist_unit_extraction_full(
                 }
                 cand.existing_id
             } else {
-                let id = cand
-                    .node
-                    .id
-                    .clone()
-                    .unwrap_or_else(|| uuid::Uuid::now_v7().to_string());
-                entity_ids.insert(cand.key, id.clone());
-                doc_entity_ids.insert(doc_key, id.clone());
-                if let Some(vec) = cand.vec {
-                    pending_preembedded.push((cand.node, Some(vec)));
-                } else {
-                    pending_unembedded.push(cand.node);
-                }
                 report.nodes_created += 1;
                 report.cross_doc_merges_rejected += 1;
-                id
+                local_id.clone()
             };
-            if touched_seen.insert(resolved_id.clone()) {
-                touched_ids.push(resolved_id.clone());
+            if touched_seen.insert(touched_id.clone()) {
+                touched_ids.push(touched_id);
             }
             for q in cand.quotes {
-                record_mention(&resolved_id, q.as_deref());
+                record_mention(&local_id, q.as_deref());
             }
         }
     }
@@ -1430,6 +1500,11 @@ async fn persist_unit_extraction_full(
             .find(|((dk, _), _)| dk == &k)
             .map(|(_, id)| id.clone())
     };
+
+    let pending_alias_map: HashMap<String, String> = pending_aliases
+        .iter()
+        .map(|(a, c_id, _, _)| (a.clone(), c_id.clone()))
+        .collect();
 
     for e in &ex.edges {
         let src = match entity_ids
@@ -1477,15 +1552,31 @@ async fn persist_unit_extraction_full(
             report.edges_dropped += 1;
             continue;
         }
+        // Resolve staged/DB aliases to canonical IDs for self-loop & corroboration checks,
+        // while keeping newly created edges anchored on their document-local `src`/`dst`.
+        let canon_src = if let Some(cid) = pending_alias_map.get(&src) {
+            cid.clone()
+        } else {
+            c.resolve_canonical_node_id(&src)
+                .await
+                .unwrap_or_else(|_| src.clone())
+        };
+        let canon_dst = if let Some(cid) = pending_alias_map.get(&dst) {
+            cid.clone()
+        } else {
+            c.resolve_canonical_node_id(&dst)
+                .await
+                .unwrap_or_else(|_| dst.clone())
+        };
         // Pure graph-topology guard: skip self-loop edges (`src == dst`) unless opted in.
-        if !allow_self_loops && src == dst {
+        if !allow_self_loops && (src == dst || canon_src == canon_dst) {
             report.edges_self_loop_skipped += 1;
             continue;
         }
 
         // Dedup within the same unit first; across documents/units, attach corroborating
         // evidence to any existing `(src, rel_label, dst)` edge instead of discarding it.
-        let dedup_key = (src.clone(), norm_key(rel_label), dst.clone());
+        let dedup_key = (canon_src.clone(), norm_key(rel_label), canon_dst.clone());
         if !edge_seen.insert(dedup_key) {
             report.edges_deduped += 1;
             continue;
@@ -1509,7 +1600,7 @@ async fn persist_unit_extraction_full(
 
         let existing_exact = c
             .store()
-            .find_edge_by_endpoints_and_rel(c.namespace(), &src, rel_label, &dst)
+            .find_edge_by_endpoints_and_rel(c.namespace(), &canon_src, rel_label, &canon_dst)
             .await
             .map_err(|er| er.to_string())?;
         let (existing_match, via_synonym) = match existing_exact {
@@ -1517,8 +1608,8 @@ async fn persist_unit_extraction_full(
             None => {
                 let syn = find_synonym_edge_for_corroboration(
                     c,
-                    &src,
-                    &dst,
+                    &canon_src,
+                    &canon_dst,
                     rel_label,
                     resolved_body,
                     &mut rel_vec_cache,
@@ -1713,12 +1804,12 @@ async fn persist_unit_extraction_full(
             if let Some(embedder) = c.embedder() {
                 let texts: Vec<String> = pending_unembedded
                     .iter()
-                    .map(|n| epistia::embed::embed_text(&n.label, &n.body))
+                    .map(|n| c.embed_node_text(&n.label, &n.body))
                     .collect();
                 let vecs = embedder.embed(&texts).await.map_err(|e| e.to_string())?;
                 if vecs.len() != pending_unembedded.len() {
                     return Err(format!(
-                        "embedder returned {} vectors for {} relation nodes",
+                        "embedder returned {} vectors for {} pending nodes",
                         vecs.len(),
                         pending_unembedded.len()
                     ));
@@ -1740,6 +1831,19 @@ async fn persist_unit_extraction_full(
         c.add_nodes(pending_unembedded)
             .await
             .map_err(|e| e.to_string())?;
+    }
+
+    // Reversible cross-document entity aliases (recorded after nodes are persisted).
+    for (alias_id, canonical_id, judge_p, decision_id) in pending_aliases {
+        c.alias_node(
+            &alias_id,
+            &canonical_id,
+            Some(source_id),
+            judge_p,
+            decision_id.as_deref(),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
     }
 
     // Core provenance mentions (quote-anchored where verbatim quote matched).
@@ -2206,7 +2310,7 @@ where
     let mut recent_node_ids: Vec<String> = Vec::new();
     let mut seen_touched: HashSet<String> = HashSet::new();
     let mut doc_entity_ids: HashMap<(String, String), String> = HashMap::new();
-    let mut cross_doc_cache: HashMap<(String, String), bool> = HashMap::new();
+    let mut cross_doc_cache: CrossDocMergeCache = HashMap::new();
 
     // Anchor Unit 0 runs alone first so Abstract/Intro establishes core entities before
     // remaining units execute in bounded parallel waves of `conc`.
@@ -2509,7 +2613,10 @@ pub async fn verify_pending_with_concurrency(
         edges_checked: ents.len(),
         confirmed: ents.iter().filter(|r| r.status == EdgeStatus::Confirmed).count(),
         rejected: ents.iter().filter(|r| r.status == EdgeStatus::Rejected).count(),
-        proposed_flagged: ents.iter().filter(|r| r.status == EdgeStatus::Proposed).count(),
+        proposed_flagged: ents
+            .iter()
+            .filter(|r| matches!(r.status, EdgeStatus::Tentative | EdgeStatus::Proposed))
+            .count(),
         margin_used: margin,
         entailments: ents
             .iter()

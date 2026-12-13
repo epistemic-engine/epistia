@@ -108,7 +108,7 @@ async fn fixture(judge: bool) -> Arc<Epistia> {
     c.add_node(Node::new("relation", "hosted on", "subject runs on object machine hardware").id("r2")).await.unwrap();
     c.add_edge(Edge { id: Some("e-low".into()), ..Edge::proposed("b", "r1", "a") }).await.unwrap();
     c.add_edge(Edge { id: Some("e-new".into()), ..Edge::proposed("a", "r1", "b") }).await.unwrap();
-    c.store().set_edge_judgement("t", "e-low", 0.576, "proposed").await.unwrap();
+    c.store().set_edge_judgement("t", "e-low", 0.576, "tentative").await.unwrap();
     Arc::new(c)
 }
 
@@ -192,7 +192,7 @@ async fn entail_selection_touches_only_selected_edges() {
     assert_eq!(r["results"][0]["status"], "confirmed");
     let edge = c.store().get_edge("t", "e-low").await.unwrap().unwrap();
     assert!((edge.judge_p.unwrap() - 0.576).abs() < 1e-6); // untouched
-    assert_eq!(edge.status, "proposed");
+    assert_eq!(edge.status, "tentative");
 }
 
 #[tokio::test]

@@ -353,6 +353,7 @@ class Epistia:
         include_proposed: bool = True,
         include_superseded: bool = False,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         db: str | None = None,
         namespace: str | None = None,
@@ -370,6 +371,7 @@ class Epistia:
                 "include_proposed": include_proposed,
                 "include_superseded": include_superseded,
                 "as_of": as_of,
+                "known_at": known_at,
                 "layers": list(layers) if layers is not None else None,
             }),
             db=db,
@@ -384,6 +386,7 @@ class Epistia:
         hops: int = 1,
         margin: float | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         db: str | None = None,
         namespace: str | None = None,
@@ -396,6 +399,7 @@ class Epistia:
                 "hops": hops,
                 "margin": margin,
                 "as_of": as_of,
+                "known_at": known_at,
                 "layers": list(layers) if layers is not None else None,
             }),
             db=db,
@@ -413,6 +417,7 @@ class Epistia:
         top_k: int = 3,
         min_probability: float = 0.05,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         db: str | None = None,
         namespace: str | None = None,
@@ -429,6 +434,7 @@ class Epistia:
                 "top_k": top_k,
                 "min_probability": min_probability,
                 "as_of": as_of,
+                "known_at": known_at,
                 "layers": list(layers) if layers is not None else None,
             }),
             db=db,
@@ -443,6 +449,7 @@ class Epistia:
         margin: float | None = None,
         tag_threshold: float | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         include_source_spans: bool = False,
         max_spans_per_item: int | None = None,
@@ -466,6 +473,7 @@ class Epistia:
                 "margin": margin,
                 "tag_threshold": tag_threshold,
                 "as_of": as_of,
+                "known_at": known_at,
                 "layers": list(layers) if layers is not None else None,
                 "include_source_spans": include_source_spans,
                 "max_spans_per_item": max_spans_per_item,
@@ -506,6 +514,7 @@ class Epistia:
         allow_tentative_synthesis: bool = False,
         margin: float | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         db: str | None = None,
         namespace: str | None = None,
@@ -527,6 +536,7 @@ class Epistia:
             plan=plan,
             margin=margin,
             as_of=as_of,
+            known_at=known_at,
             layers=layers,
             include_source_spans=include_source_spans,
             max_spans_per_item=max_spans_per_item,
@@ -545,6 +555,7 @@ class Epistia:
         *,
         margin: float | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         include_source_spans: bool = False,
         db: str | None = None,
@@ -555,6 +566,7 @@ class Epistia:
             plan={"kind": "negated_claim", "positive_claim": positive_claim},
             margin=margin,
             as_of=as_of,
+            known_at=known_at,
             layers=layers,
             include_source_spans=include_source_spans,
             db=db,
@@ -568,6 +580,7 @@ class Epistia:
         concurrency: int | None = None,
         margin: float | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         db: str | None = None,
         namespace: str | None = None,
@@ -578,7 +591,15 @@ class Epistia:
             "claims": list(claims),
             "concurrency": concurrency,
         })
-        return self.ask(plan=plan, margin=margin, as_of=as_of, layers=layers, db=db, namespace=namespace)
+        return self.ask(
+            plan=plan,
+            margin=margin,
+            as_of=as_of,
+            known_at=known_at,
+            layers=layers,
+            db=db,
+            namespace=namespace,
+        )
 
     def list_matching(
         self,
@@ -591,6 +612,7 @@ class Epistia:
         max_hops: int | None = None,
         margin: float | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         layers: Sequence[str] | None = None,
         db: str | None = None,
         namespace: str | None = None,
@@ -605,7 +627,15 @@ class Epistia:
             "max_candidates": max_candidates,
             "max_hops": max_hops,
         })
-        return self.ask(plan=plan, margin=margin, as_of=as_of, layers=layers, db=db, namespace=namespace)
+        return self.ask(
+            plan=plan,
+            margin=margin,
+            as_of=as_of,
+            known_at=known_at,
+            layers=layers,
+            db=db,
+            namespace=namespace,
+        )
 
     def global_summary(
         self,
@@ -637,6 +667,7 @@ class Epistia:
         include_proposed_source: bool | None = None,
         record: bool = False,
         as_of: str | None = None,
+        known_at: str | None = None,
         db: str | None = None,
         namespace: str | None = None,
     ) -> AskResult:
@@ -652,7 +683,7 @@ class Epistia:
             "include_proposed_source": include_proposed_source,
             "record": record,
         })
-        return self.ask(plan=plan, as_of=as_of, db=db, namespace=namespace)
+        return self.ask(plan=plan, as_of=as_of, known_at=known_at, db=db, namespace=namespace)
 
     def query_nodes(
         self,
@@ -666,10 +697,12 @@ class Epistia:
         order_by: str | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        as_of: str | None = None,
+        known_at: str | None = None,
         db: str | None = None,
         namespace: str | None = None,
     ) -> AskResult:
-        """Deterministic 0-LLM SQL node query with structured `props` filters."""
+        """Deterministic 0-LLM SQL node query with structured `props` filters and bi-temporal time-travel."""
         resolved_kinds = list(kinds) if kinds is not None else ([kind] if kind is not None else None)
         check = _clean_kwargs({
             "op": "query_nodes",
@@ -682,7 +715,51 @@ class Epistia:
             "limit": limit,
             "offset": offset,
         })
-        return self.ask(plan={"kind": "symbolic_check", "check": check}, db=db, namespace=namespace)
+        return self.ask(
+            plan={"kind": "symbolic_check", "check": check},
+            as_of=as_of,
+            known_at=known_at,
+            db=db,
+            namespace=namespace,
+        )
+
+    def query_edges(
+        self,
+        *,
+        src: str | None = None,
+        dst: str | None = None,
+        rel_id: str | None = None,
+        rel_label: str | None = None,
+        statuses: Sequence[str] | None = None,
+        layers: Sequence[str] | None = None,
+        props: Sequence[PropFilter | dict[str, Any]] | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+        as_of: str | None = None,
+        known_at: str | None = None,
+        db: str | None = None,
+        namespace: str | None = None,
+    ) -> AskResult:
+        """Deterministic 0-LLM SQL edge query with structured `edge.props` filters and bi-temporal time-travel."""
+        check = _clean_kwargs({
+            "op": "query_edges",
+            "src": src,
+            "dst": dst,
+            "rel_id": rel_id,
+            "rel_label": rel_label,
+            "statuses": list(statuses) if statuses is not None else None,
+            "layers": list(layers) if layers is not None else None,
+            "props": _ser_props(props),
+            "limit": limit,
+            "offset": offset,
+        })
+        return self.ask(
+            plan={"kind": "symbolic_check", "check": check},
+            as_of=as_of,
+            known_at=known_at,
+            db=db,
+            namespace=namespace,
+        )
 
     def traverse(
         self,
@@ -701,6 +778,7 @@ class Epistia:
         max_edges: int | None = None,
         include_tentative: bool | None = None,
         as_of: str | None = None,
+        known_at: str | None = None,
         db: str | None = None,
         namespace: str | None = None,
     ) -> AskResult:
@@ -721,13 +799,20 @@ class Epistia:
             "max_edges": max_edges,
             "include_tentative": include_tentative,
         })
-        return self.ask(plan={"kind": "symbolic_check", "check": check}, as_of=as_of, db=db, namespace=namespace)
+        return self.ask(
+            plan={"kind": "symbolic_check", "check": check},
+            as_of=as_of,
+            known_at=known_at,
+            db=db,
+            namespace=namespace,
+        )
 
     def check_invariants(
         self,
         rules: Sequence[dict[str, Any]],
         *,
         as_of: str | None = None,
+        known_at: str | None = None,
         db: str | None = None,
         namespace: str | None = None,
     ) -> AskResult:
@@ -735,6 +820,7 @@ class Epistia:
         return self.ask(
             plan={"kind": "symbolic_check", "check": {"op": "check_invariants", "rules": list(rules)}},
             as_of=as_of,
+            known_at=known_at,
             db=db,
             namespace=namespace,
         )
@@ -807,6 +893,61 @@ class Epistia:
             merge_props=merge_props,
             clear_props=clear_props if clear_props else None,
             reason=reason,
+            db=db,
+            namespace=namespace,
+        )
+
+    def update_edge(
+        self,
+        edge_id: str,
+        *,
+        props: dict[str, Any] | None = None,
+        merge_props: dict[str, Any] | None = None,
+        clear_props: bool = False,
+        reason: str | None = None,
+        db: str | None = None,
+        namespace: str | None = None,
+    ) -> dict[str, Any]:
+        """Update an edge's structured `props` via RFC 7396 merge, replace, or clear (Schema v10)."""
+        return self.resolve(
+            "update_edge",
+            edge_id=edge_id,
+            props=props,
+            merge_props=merge_props,
+            clear_props=clear_props if clear_props else None,
+            reason=reason,
+            db=db,
+            namespace=namespace,
+        )
+
+    def alias_node(
+        self,
+        alias_id: str,
+        canonical_id: str,
+        *,
+        db: str | None = None,
+        namespace: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a reversible `node_alias` link from `alias_id` to `canonical_id` (Schema v10)."""
+        return self.resolve(
+            "alias_node",
+            alias_id=alias_id,
+            canonical_id=canonical_id,
+            db=db,
+            namespace=namespace,
+        )
+
+    def unalias_node(
+        self,
+        alias_id: str,
+        *,
+        db: str | None = None,
+        namespace: str | None = None,
+    ) -> dict[str, Any]:
+        """Remove a `node_alias` link without losing any historical edges or mentions (Schema v10)."""
+        return self.resolve(
+            "unalias_node",
+            alias_id=alias_id,
             db=db,
             namespace=namespace,
         )
@@ -929,3 +1070,23 @@ class Epistia:
     ) -> dict[str, Any]:
         """Atomically redo the latest undone batch operation."""
         return self.state("redo", actor=actor, db=db, namespace=namespace)
+
+    def node_history(
+        self,
+        node_id: str,
+        *,
+        db: str | None = None,
+        namespace: str | None = None,
+    ) -> dict[str, Any]:
+        """Inspect append-only bi-temporal `node_version` revision history for a node (Schema v10)."""
+        return self.state("node_history", node_id=node_id, db=db, namespace=namespace)
+
+    def edge_history(
+        self,
+        edge_id: str,
+        *,
+        db: str | None = None,
+        namespace: str | None = None,
+    ) -> dict[str, Any]:
+        """Inspect append-only bi-temporal `edge_history` revision history for an edge (Schema v10)."""
+        return self.state("edge_history", edge_id=edge_id, db=db, namespace=namespace)

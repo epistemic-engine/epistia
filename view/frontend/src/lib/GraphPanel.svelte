@@ -401,7 +401,7 @@
         },
       },
       {
-        selector: 'edge[status="proposed"][certainty!="tentative"]',
+        selector: 'edge[status="proposed"][certainty!="tentative"], edge[status="tentative"][certainty!="tentative"]',
         style: {
           'line-fill': 'solid',
           'line-style': 'dotted',
@@ -485,7 +485,7 @@
         },
       },
       {
-        selector: 'edge.sel-in[status="proposed"], edge.sel-out[status="proposed"]',
+        selector: 'edge.sel-in[status="proposed"], edge.sel-out[status="proposed"], edge.sel-in[status="tentative"], edge.sel-out[status="tentative"]',
         style: {
           'line-color': '#fbbf24',
           'target-arrow-color': '#fbbf24',
@@ -556,7 +556,7 @@
         },
       },
       {
-        selector: 'edge.lit[status="proposed"]',
+        selector: 'edge.lit[status="proposed"], edge.lit[status="tentative"]',
         style: {
           'line-color': '#fbbf24',
           'target-arrow-color': '#fbbf24',

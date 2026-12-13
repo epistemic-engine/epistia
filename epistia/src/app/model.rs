@@ -117,6 +117,10 @@ pub struct NodeSnapshot {
     pub props: Option<Value>,
     #[serde(default)]
     pub deleted_at: Option<String>,
+    #[serde(default)]
+    pub valid_from: Option<String>,
+    #[serde(default)]
+    pub valid_until: Option<String>,
 }
 
 /// Complete serializable snapshot of one graph edge for atomic Undo/Redo transitions.
@@ -127,6 +131,8 @@ pub struct EdgeSnapshot {
     pub dst: String,
     pub rel_id: String,
     pub weight: f64,
+    #[serde(default)]
+    pub judge_p: Option<f64>,
     pub status: EdgeStatus,
     #[serde(default)]
     pub evidence: Option<String>,
@@ -135,6 +141,21 @@ pub struct EdgeSnapshot {
     #[serde(default)]
     pub valid_until: Option<String>,
     pub layer: String,
+    #[serde(default)]
+    pub props: Option<Value>,
+}
+
+/// Serializable snapshot of one reversible `node_alias` link for Undo/Redo (Schema v10).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NodeAliasSnapshot {
+    pub alias_id: String,
+    pub canonical_id: String,
+    #[serde(default)]
+    pub source_id: Option<String>,
+    #[serde(default)]
+    pub judge_p: Option<f64>,
+    #[serde(default)]
+    pub decision_id: Option<String>,
 }
 
 /// Captured subset of graph state (`before` or `after` an audited mutation).
@@ -144,6 +165,8 @@ pub struct GraphStateBundle {
     pub nodes: Vec<NodeSnapshot>,
     #[serde(default)]
     pub edges: Vec<EdgeSnapshot>,
+    #[serde(default)]
+    pub aliases: Vec<NodeAliasSnapshot>,
 }
 
 /// Input payload for recording a new application audit event.

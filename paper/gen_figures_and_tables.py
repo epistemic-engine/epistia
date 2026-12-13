@@ -3,12 +3,17 @@
 directly from benchmarks/decision_eval/summary.json and results/*.json."""
 import json
 import math
+import statistics
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 BENCH = REPO / "benchmarks" / "decision_eval"
+NLI_DIR = REPO / "benchmarks" / "nli_baselines" / "results"
 GEN = REPO / "paper" / "generated"
 GEN.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(BENCH))
+sys.path.insert(0, str(REPO / "benchmarks" / "public_eval"))
 
 SHORT_LABELS = {
     "jev": "Jev 1.14",
@@ -20,7 +25,78 @@ SHORT_LABELS = {
     "kev": "Kev 9B (loc)",
     "deepseek": "DeepSeek Chat",
     "gemini_flash": "Gem 3.5 FL",
+    "deberta_nli": "DeBERTa-v3-L NLI",
+    "minicheck_roberta": "MiniCheck-RoBERTa-L",
+    "minicheck_deberta": "MiniCheck-DeBERTa-L",
 }
+NLI_ORDER = ["deberta_nli", "minicheck_roberta", "minicheck_deberta"]
+
+
+def load_nli_raw() -> dict[str, dict]:
+    out = {}
+    if NLI_DIR.exists():
+        for slug in NLI_ORDER:
+            f = NLI_DIR / f"{slug}.json"
+            if f.exists():
+                out[slug] = json.loads(f.read_text(encoding="utf-8"))
+    return out
+
+
+def nli_decision_summaries(raw: dict[str, dict]) -> list[dict]:
+    """Summaries for local NLI cross-encoders on Epistia-DecisionEval-v1.0 (Task 1, 3A, 3B)."""
+    from analyze_results import analyze_model  # noqa: E402
+    out = []
+    for slug, d in raw.items():
+        d = dict(d)
+        for k in ("task2_retrieval_choice", "task2_ablation_no_none", "task3b_contradiction_detection",
+                  "task3a_ablation_naive"):
+            d.setdefault(k, [])
+        s = analyze_model(d)
+        s["family"] = "nli_cross_encoder"
+        s["has_p4"] = bool(d["task3b_contradiction_detection"])
+        out.append(s)
+    return out
+
+
+def nli_scifact_summaries(raw: dict[str, dict]) -> list[dict]:
+    from run_scifact import predict_scifact_3way  # noqa: E402
+    classes = ["SUPPORT", "CONTRADICT", "NOT_ENOUGH_INFO"]
+    out = []
+    for slug, d in raw.items():
+        preds = d.get("scifact_predictions") or []
+        if not preds:
+            continue
+        cm = {g: {p: 0 for p in classes} for g in classes}
+        sel_c = sel_t = 0
+        for r in preds:
+            pred, unc = predict_scifact_3way(r["p_positive"], r["p_explicit_refutation"], 0.20)
+            cm[r["gold"]][pred] += 1
+            if not unc:
+                sel_t += 1
+                sel_c += pred == r["gold"]
+        tot = len(preds)
+        f1s = []
+        for c in classes:
+            tp = cm[c][c]
+            fp = sum(cm[g][c] for g in classes if g != c)
+            fn = sum(cm[c][p] for p in classes if p != c)
+            pr = tp / (tp + fp) if tp + fp else 0.0
+            rc = tp / (tp + fn) if tp + fn else 0.0
+            f1s.append(2 * pr * rc / (pr + rc) if pr + rc else 0.0)
+        clear = [r for r in preds if r["gold"] != "NOT_ENOUGH_INFO"]
+        nei_tot = sum(cm["NOT_ENOUGH_INFO"].values())
+        out.append({
+            "slug": slug, "name": d["name"], "family": "nli_cross_encoder", "n": tot,
+            "acc_3way": sum(cm[c][c] for c in classes) / tot,
+            "macro_f1": sum(f1s) / 3,
+            "nei_fp_rate": (cm["NOT_ENOUGH_INFO"]["SUPPORT"] + cm["NOT_ENOUGH_INFO"]["CONTRADICT"]) / max(1, nei_tot),
+            "clear_brier": sum((r["p_positive"] - (1.0 if r["gold"] == "SUPPORT" else 0.0)) ** 2 for r in clear) / max(1, len(clear)),
+            "selective_acc": sel_c / max(1, sel_t),
+            "selective_cov": sel_t / tot,
+            "p50_ms": statistics.median(r["latency_ms"] for r in preds),
+            "total_output_tokens": 0,
+        })
+    return out
 
 
 def damped_log_odds_combine(probs: list[float], alpha: float = 0.70) -> float:
@@ -55,10 +131,12 @@ def damped_log_odds_combine(probs: list[float], alpha: float = 0.70) -> float:
     return min(0.995, max(0.0, sigmoid(logit(p_max) + extra_logit)))
 
 
-def build_tables(summaries: list[dict]) -> tuple[str, str, str]:
-    best_acc = max(s["task1"]["bin_acc"] for s in summaries)
-    best_ece = min(s["task1"]["ece"] for s in summaries)
-    best_brier = min(s["task1"]["brier"] for s in summaries)
+def build_tables(summaries: list[dict], nli: list[dict] | None = None) -> tuple[str, str, str]:
+    nli = nli or []
+    allrows = summaries + nli
+    best_acc = max(s["task1"]["bin_acc"] for s in allrows)
+    best_ece = min(s["task1"]["ece"] for s in allrows)
+    best_brier = min(s["task1"]["brier"] for s in allrows)
     best_p50 = min(s["efficiency"]["p50_ms"] for s in summaries)
 
     def fmt_pct(v: float, bold: bool = False) -> str:
@@ -69,22 +147,22 @@ def build_tables(summaries: list[dict]) -> tuple[str, str, str]:
         s = f"{v:.3f}"
         return f"\\textbf{{{s}}}" if bold else s
 
+    fam_map = {"decision": "Cloud Dec.", "decision_local": "Local Dec.", "chat_llm_judge": "Chat Judge",
+               "nli_cross_encoder": "NLI (CPU)"}
+
     # Table 1
-    rows1 = []
-    for s in summaries:
+    def row1(s: dict) -> str:
         t1, ef = s["task1"], s["efficiency"]
-        fam = {"decision": "Cloud Dec.", "decision_local": "Local Dec.", "chat_llm_judge": "Chat Judge"}[s["family"]]
+        fam = fam_map[s["family"]]
         p50_s = f"\\textbf{{{ef['p50_ms']:.0f}}}" if ef["p50_ms"] == best_p50 else f"{ef['p50_ms']:.0f}"
         err_s = f"{s['errors']}" if s["errors"] == 0 else f"\\textbf{{{s['errors']}}}"
         rc30 = next(r for r in t1["risk_coverage"] if abs(r["margin"] - 0.30) < 1e-6)
         cov_s = f"{rc30['coverage_clear']*100:.1f}\\%"
         sel_s = f"{rc30['selective_acc_clear']*100:.0f}\\% ({cov_s})"
-        if rc30["selective_acc_clear"] >= 0.9999:
-            sel_s = f"\\textbf{{100\\%}} ({cov_s})"
         out_tok_s = f"{ef['total_output_tokens']:,}"
         if s["family"] == "decision" and ef["total_output_tokens"] > 0:
             out_tok_s += "$^*$"
-        rows1.append(
+        return (
             f"{SHORT_LABELS[s['slug']]} & {fam} & "
             f"{fmt_pct(t1['bin_acc'], t1['bin_acc']==best_acc)} & "
             f"{fmt_f3(t1['ece'], t1['ece']==best_ece)} & "
@@ -94,11 +172,16 @@ def build_tables(summaries: list[dict]) -> tuple[str, str, str]:
             f"{p50_s} & {ef['p95_ms']:.0f} & {out_tok_s} & {err_s} \\\\"
         )
 
+    rows1 = [row1(s) for s in summaries]
+    if nli:
+        rows1.append("\\midrule")
+        rows1 += [row1(s) for s in nli]
+
     tab1 = r"""\begin{table*}[t]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.0pt}
-\caption{\textbf{Task 1: Grounded Edge Entailment and Inference Efficiency across 9 Models.} \textbf{Denominators:} Bin.\ Acc, ECE, Brier (at $p \ge 0.50$), and Selective Accuracy at $m=0.30$ (\textbf{Sel@.3 (Cov)}) are computed over the $N=40$ clear edges (20 entailed + 20 contradicted); \textbf{FP-Ent.}\ is computed over the $N=40$ non-entailed edges ($N=39$ for \texttt{DeepSeek Chat} due to parse error \texttt{E43}) at $p \ge 0.5+m=0.70$; p50/p95 wall-clock latency, \textbf{Out Tok}, and \textbf{Parse Err} span all $N=145$ calls ($N=144$ parsed for \texttt{DeepSeek Chat}). All 7 decision models achieve 0.0\% FP-Ent.\ and zero parse failures across 1{,}015/1{,}015 calls.}
+\setlength{\tabcolsep}{2.2pt}
+\caption{\textbf{Task 1: grounded edge entailment and inference cost.} Bin.\ Acc, ECE, Brier ($p \ge 0.50$) and selective accuracy at $m=0.30$ (\textbf{Sel@.3 (Cov)}) are computed over the $N=40$ clear edges (20 entailed + 20 contradicted); \textbf{FP-Ent.}\ over the $N=40$ non-entailed edges ($N=39$ for \texttt{DeepSeek Chat}, parse error on \texttt{E43}) at $p \ge 0.70$. Latency, output tokens and parse errors span all $N=145$ calls per API model. NLI cross-encoders (bottom block) receive the source-paper title prefix (matching API models' \texttt{source\_paper} field without leaking \texttt{candidate\_edge}) and run locally on CPU across the 90--105 items they support (Tasks~1, 3A, 3B). With $N=40$, 95\% Wilson CIs span roughly $\pm$5--10\,pp (Appendix, Table~\ref{tab:ci_models}).}
 \label{tab:task1}
 \begin{tabular}{llrrrrrrrrr}
 \toprule
@@ -109,7 +192,7 @@ def build_tables(summaries: list[dict]) -> tuple[str, str, str]:
 \end{tabular}
 
 \vspace{2pt}
-\parbox{\textwidth}{\scriptsize $^*$No decision model generates autoregressive output tokens; OpenRouter reports synthetic billing counts in \texttt{usage.completion\_tokens} (1 token/question $=160$ across 145 calls for \texttt{MS Dec-1.1} and \texttt{Pplx v1.3}; serialized JSON response payload $=5{,}158$ for \texttt{Jev 1.14}). Latencies are client wall-clock times across distinct gateways (OpenRouter proxy, native Google API, native DeepSeek API, and a local 16\,GB Ollama host).}
+\parbox{\textwidth}{\scriptsize $^*$Decision models generate no autoregressive output; OpenRouter reports synthetic billing counts in \texttt{usage.completion\_tokens} (1 per question $=160$ for \texttt{MS Dec-1.1} and \texttt{Pplx v1.3}; serialized JSON payload length $=5{,}158$ for \texttt{Jev 1.14}). Latencies are client wall-clock times across heterogeneous gateways (OpenRouter, native Google and DeepSeek APIs, a local 16\,GB Ollama host, and a 24-thread CPU for NLI encoders---which run in $\sim$5--15\,ms on a single GPU) and are not directly comparable across hardware tiers.}
 \end{table*}
 """
 
@@ -132,7 +215,7 @@ def build_tables(summaries: list[dict]) -> tuple[str, str, str]:
 \centering
 \footnotesize
 \setlength{\tabcolsep}{5.2pt}
-\caption{\textbf{Task 2: Retrieval-Time Candidate Selection ($N=30$, $m=0.20$) and Explicit \texttt{none}-Option Ablation ($N=10$).} Removing \texttt{none} causes decision models to hallucinate a confident wrong winner ($\mu \ge 0.20$) on 20--80\% of unanswerable queries (and 10\% on both Chat LLM-as-Judge baselines); adding \texttt{none} drops forced hallucination to 0.0\% for 8 of 9 models while preserving 100\% unique-winner accuracy. Multi-winner ambiguity abstention varies sharply across decision-model vendors (\texttt{Gemini Dec-1}: 100\% vs.\ \texttt{MS Dec-1.1}: 20\%).}
+\caption{\textbf{Task 2: retrieval-time candidate selection ($N=30$, $m=0.20$) and \texttt{none}-option ablation ($N=10$ absent queries).} Each cell is based on 10 items (1 item $=10$\,pp). Across the seven decision models, adding \texttt{none} raises mean honesty on absent queries from 45.7\% to 97.1\%, improving strictly on 10/10 independent items (exact sign test $p=0.002$) and 7/7 models ($p=0.016$; 3/7 individually significant at $N=10$; Table~\ref{tab:stats}). NLI cross-encoders are omitted: they have no native multi-candidate \texttt{choice} interface.}
 \label{tab:task2}
 \begin{tabular}{lrrrrr}
 \toprule
@@ -145,26 +228,30 @@ def build_tables(summaries: list[dict]) -> tuple[str, str, str]:
 """
 
     # Table 3
-    best_ow = max(s["task3a"]["epistia_ow_acc"] for s in summaries)
-    best_p4 = max(s["task3b"]["f1"] for s in summaries)
-    rows3 = []
-    for s in summaries:
+    best_ow = max(s["task3a"]["epistia_ow_acc"] for s in allrows)
+    best_p4 = max(s["task3b"]["f1"] for s in summaries + [n for n in nli if n.get("has_p4")])
+
+    def row3(s: dict) -> str:
         t3a, t3b = s["task3a"], s["task3b"]
-        rows3.append(
-            f"{SHORT_LABELS[s['slug']]} & "
-            f"{fmt_pct(t3a['epistia_ow_acc'], t3a['epistia_ow_acc']==best_ow)} & "
-            f"{fmt_pct(t3a['epistia_cw_fp_rate'])} & "
-            f"{fmt_pct(t3b['recall'])} & "
-            f"{fmt_pct(t3b['f1'], t3b['f1']==best_p4)} & "
-            f"{fmt_pct(t3b['non_exclusive_fp_rate'])} & "
-            f"{fmt_pct(t3b['distinct_scope_fp_rate'])} \\\\"
-        )
+        if s["family"] == "nli_cross_encoder" and not s.get("has_p4"):
+            p4 = "--- & --- & --- & ---"
+        else:
+            p4 = (f"{fmt_pct(t3b['recall'])} & {fmt_pct(t3b['f1'], t3b['f1']==best_p4)} & "
+                  f"{fmt_pct(t3b['non_exclusive_fp_rate'])} & {fmt_pct(t3b['distinct_scope_fp_rate'])}")
+        return (f"{SHORT_LABELS[s['slug']]} & "
+                f"{fmt_pct(t3a['epistia_ow_acc'], t3a['epistia_ow_acc']==best_ow)} & "
+                f"{fmt_pct(t3a['epistia_cw_fp_rate'])} & {p4} \\\\")
+
+    rows3 = [row3(s) for s in summaries]
+    if nli:
+        rows3.append("\\midrule")
+        rows3 += [row3(s) for s in nli]
 
     tab3 = r"""\begin{table*}[t]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\caption{\textbf{Tasks 3A \& 3B: Open-World Negation Decomposition ($N=15$) and Contradiction Detection ($N=15$, $m=0.20$).} With Epistia's 2-question atomic decomposition (\texttt{positive} + \texttt{explicit\_refutation} in one forward pass), \texttt{Liquid d1.3} reaches 100.0\% 3-way Open-World accuracy and \texttt{Pplx v1.3} and local \texttt{Kev 9B} reach 93.3\%, substantially outperforming both Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat}: 60.0\%, \texttt{Gem 3.5 FL}: 40.0\%). Eight of nine models achieve 0.0\% false positives on non-exclusive relations and distinct-scope pairs.}
+\setlength{\tabcolsep}{2.25pt}
+\caption{\textbf{Tasks 3A and 3B: Open-World negation ($N=15$) and contradiction detection ($N=15$, $m=0.20$).} Task~3A uses the two-question protocol (\texttt{positive} + \texttt{explicit\_refutation}). For the 3-way NLI model the two probabilities are its entailment and contradiction heads; binary \textsc{MiniCheck} models have no contradiction head and are tested via a negated hypothesis to illustrate that limitation. One item $=6.7$\,pp; after Holm--Bonferroni correction across six Task~3A tests, only \texttt{Liquid d1.3} vs.\ \texttt{Gem 3.5 FL} remains significant ($p_H=0.023$; Table~\ref{tab:stats}). P4 is not applicable to binary checkers (---).}
 \label{tab:task3}
 \begin{tabular}{lrrrrrr}
 \toprule
@@ -239,7 +326,7 @@ def build_fig_choice_ablation(summaries: list[dict]) -> str:
 \addplot[fill=blue!55!black!70, draw=blue!55!black] coordinates {{{coords_ambig}}};
 \end{{axis}}
 \end{{tikzpicture}}
-\caption{{\textbf{{Retrieval-Time Candidate Selection Ablation and Calibration Trade-off (Task 2).}} \textbf{{(a)}} Omitting an explicit \texttt{{none}} option forces 20--80\% confident hallucinations on unanswerable queries across all decision models (and 10\% on both Chat LLM-as-Judge baselines); including \texttt{{none}} eliminates forced hallucinations to 0\% for 8 of 9 models. \textbf{{(b)}} On ambiguous multi-winner queries (e.g., ``evaluated on LOCOMO'' $\rightarrow$ Zep \& Mem0), decision-model vendors diverge sharply between soft multi-winner calibration (\texttt{{Gemini Dec-1}}: 100\%, \texttt{{Jev 1.14}}: 70\%) and over-sharp winner collapse (\texttt{{MS Dec-1.1}}: 20\%, \texttt{{GPT-6 Luna}}: 30\%).}}
+\caption{{\textbf{{Task 2: \texttt{{none}}-option ablation and multi-winner behaviour.}} \textbf{{(a)}} Without \texttt{{none}}, decision models commit to a confident wrong answer on 20--80\% of the 10 unanswerable queries (chat judges: 10\%); with \texttt{{none}}, the rate is 0\% for eight of nine models. \textbf{{(b)}} Abstention on the 10 multi-winner queries varies widely across models; each bar is based on 10 items.}}
 \label{{fig:choice_ablation}}
 \end{{figure*}}
 """
@@ -337,7 +424,7 @@ def build_fig_open_world() -> str:
 \legend{{Explicit Ref., Unmentioned, Counterexample}}
 \end{{axis}}
 \end{{tikzpicture}}
-\caption{{\textbf{{Why Single-Prompt Negation Fails and How 2-Question Decomposition Separates Open-World Regimes (Task 3A).}} \textbf{{(a)}} Under a naive single negation prompt, all six strict entailment decision models (\texttt{{Liquid}}, \texttt{{Pplx}}, \texttt{{MS}}, \texttt{{Jev}}, \texttt{{Gemini}}, \texttt{{Kev}}) collapse both \emph{{Unmentioned}} and \emph{{Counterexample}} onto low probabilities ($p \in [0.00, 0.27]$, zero separability), whereas truth-steered models (\texttt{{GPT-6 Luna}}, \texttt{{DeepSeek}}, \texttt{{Gem 3.5 FL}}) assign $p \approx 0.40\text{{--}}0.50$ to unmentioned facts. \textbf{{(b)}} Evaluating \texttt{{positive}} and \texttt{{explicit\_refutation}} in one forward pass cleanly separates all three Open-World ground-truth classes across the 2D decision plane (all 45 pooled predictions of \texttt{{Liquid d1.3}}, \texttt{{Pplx v1.3}}, and local \texttt{{Kev 9B}} shown; 43/45 = 95.6\% exact 3-way accuracy; zero occluded points).}}
+\caption{{\textbf{{Task 3A: single negated prompt vs.\ two-question protocol.}} \textbf{{(a)}} With a single negated prompt, the six strict decision models assign low probabilities ($p \le 0.27$) to both unmentioned claims and supported counterexamples, so the two cannot be separated; \texttt{{GPT-6 Luna}} and the chat judges place unmentioned claims nearer $0.4$--$0.5$. \textbf{{(b)}} With \texttt{{positive}} and \texttt{{explicit\_refutation}} asked in one call, the three classes occupy distinct regions of the plane (pooled predictions of \texttt{{Liquid d1.3}}, \texttt{{Pplx v1.3}} and \texttt{{Kev 9B}}; $N=15$ items per model).}}
 \label{{fig:open_world}}
 \end{{figure*}}
 """
@@ -431,13 +518,13 @@ def build_fig_pareto_and_corrob(summaries: list[dict]) -> str:
 \legend{{$p_i=0.65$ (corrob.), $p_i=0.62$ (corrob.), $[0.25]+(k\!-\!1)\times 0.85$ (rehab.), $p_i=0.30$ (bounded neg.)}}
 \end{{axis}}
 \end{{tikzpicture}}
-\caption{{\textbf{{Calibration--Latency Frontier and Multi-Source Corroboration Dynamics.}} \textbf{{(a)}} Cloud decision models (\texttt{{Pplx v1.3}}, \texttt{{MS Dec-1.1}}, \texttt{{Liquid d1.3}}) dominate the Pareto frontier---achieving lower Brier scores ($0.009\text{{--}}0.019$) at $1.2\text{{--}}2.5\times$ lower latency than both Chat LLM-as-Judge baselines (\texttt{{Gem 3.5 FL}}: $0.044$ at 418\,ms; \texttt{{DeepSeek Chat}}: $0.028$ at 509\,ms), including $1.54\times$ speedup on the same native Google gateway (\texttt{{Gemini Dec-1}} vs.\ \texttt{{Gem 3.5 FL}}). \textbf{{(b)}} \textsc{{Epistia}}'s exact positive-only damped log-odds formula (Eq.~\ref{{eq:corrob}}, $\alpha=0.70$, $\epsilon=0.01$, cap $0.995$) promotes tentative edges corroborated by 2--3 independent sources past $0.70$ and rehabilitates an initially vague mention ($0.25$) directly to $0.85$ when a strong source arrives (ignoring $p_i \le 0.50$), while keeping repeated negative sources bounded at $\max_i p_i = 0.30$.}}
+\caption{{\textbf{{(a) Brier score vs.\ median latency on Task 1; (b) the corroboration rule.}} \textbf{{(a)}} Several decision models combine lower Brier scores than both chat judges with lower median latency; latencies were measured across different gateways and are only indicative, except for \texttt{{Gemini Dec-1}} vs.\ \texttt{{Gem 3.5 FL}}, which share the native Google API (271 vs.\ 418\,ms). \textbf{{(b)}} Behaviour of Eq.~\ref{{eq:corrob}} ($\alpha=0.70$): two to three independent tentative sources cross the $0.70$ confirmation threshold, while repeated weak sources stay at their maximum. Panel (b) plots the formula itself and is not an empirical result.}}
 \label{{fig:pareto_corrob}}
 \end{{figure*}}
 """
 
 
-def build_table_public_eval() -> str:
+def build_table_public_eval(nli_sf: list[dict] | None = None) -> str:
     """Table 5: Large-Scale Public Validation on SciFact Dev (N=300) and LoCoMo-Adversarial (N=892)."""
     sf = json.loads((REPO / "benchmarks" / "public_eval" / "scifact" / "summary.json").read_text(encoding="utf-8"))
     lc = json.loads((REPO / "benchmarks" / "public_eval" / "locomo" / "summary.json").read_text(encoding="utf-8"))
@@ -449,13 +536,16 @@ def build_table_public_eval() -> str:
         preds = json.loads((REPO / "benchmarks" / "public_eval" / "locomo" / "results" / f"{m['slug']}.json").read_text(encoding="utf-8"))["predictions"]
         mid_share[m["slug"]] = sum(1 for r in preds if 0.20 < r["p_answerable"] < 0.80) / max(1, len(preds))
 
-    best_sf_acc = max(s["acc_3way"] for s in sf)
-    best_sf_f1 = max(s["macro_f1"] for s in sf)
-    best_sf_sel = max(s["selective_acc"] for s in sf)
+    nli_sf = nli_sf or []
+    best_sf_acc = max(s["acc_3way"] for s in sf + nli_sf)
+    best_sf_f1 = max(s["macro_f1"] for s in sf + nli_sf)
+    best_sf_sel = max(s["selective_acc"] for s in sf + nli_sf)
     best_sf_p50 = min(s["p50_ms"] for s in sf)
 
     rows_sf = []
-    for s in sf:
+    for s in sf + nli_sf:
+        if s is (nli_sf[0] if nli_sf else None):
+            rows_sf.append("\\cmidrule(lr){1-8}")
         acc_s = f"\\textbf{{{s['acc_3way']*100:.1f}\\%}}" if abs(s["acc_3way"] - best_sf_acc) < 5e-4 else f"{s['acc_3way']*100:.1f}\\%"
         f1_s = f"\\textbf{{{s['macro_f1']*100:.1f}\\%}}" if abs(s["macro_f1"] - best_sf_f1) < 5e-4 else f"{s['macro_f1']*100:.1f}\\%"
         sel_s = f"\\textbf{{{s['selective_acc']*100:.1f}\\%}} ({s['selective_cov']*100:.0f}\\%)" if abs(s["selective_acc"] - best_sf_sel) < 5e-4 else f"{s['selective_acc']*100:.1f}\\% ({s['selective_cov']*100:.0f}\\%)"
@@ -496,8 +586,8 @@ def build_table_public_eval() -> str:
     return r"""\begin{table*}[t]
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\caption{\textbf{Large-Scale Public Validation on \textsc{SciFact} Dev ($N=300$, 3-Way Open-World) and \textsc{LoCoMo}-Adversarial ($N=892$: All 446 Cat-5 Adversarial + 446 Stratified Cat 1--4 Answerable).} \textbf{Top (\textsc{SciFact}):} Zero-shot 2-question decomposition ($m=0.20$) matches or beats both Chat LLM-as-Judge baselines with $2\times$ lower latency and far higher selective coverage (84--92\% vs.\ 52--67\%). \textbf{Bottom (\textsc{LoCoMo}):} Under BM25 + \texttt{qwen3-embedding:4b} RRF retrieval (Recall@8+win $= 79.1\%$), both Chat LLM-as-Judge baselines suffer \emph{probability quantization collapse} (only 0.1--0.4\% of scores in $(0.2, 0.8)$), capping AUROC at 0.892--0.933 and preventing margin gating from improving selective accuracy at $m=0.30$ (89.5--90.3\% at 100\% coverage). All four cloud decision models achieve AUROC $0.965\text{--}0.979$, Brier $0.057\text{--}0.080$, and lift selective accuracy to 94.4--95.5\%.}
+\setlength{\tabcolsep}{2.1pt}
+\caption{\textbf{Public benchmarks: \textsc{SciFact} Dev ($N=300$, 3-way) and \textsc{LoCoMo}-Adversarial ($N=892$: all 446 Category-5 unanswerable + 446 stratified answerable).} \textbf{Panel A:} all models use the two-question mapping at $m=0.20$; NLI cross-encoders (bottom block) run locally on CPU over sentence-aligned 400-token document chunks (\texttt{DeBERTa-v3-L NLI} uses simplex-consistent chunks; binary \textsc{MiniCheck} models lack a native contradiction head---see text for their binary \texttt{SUPPORT} parity). 3-way accuracy among the top models does not differ significantly (\texttt{Pplx v1.3} vs.\ \texttt{DeepSeek Chat}: McNemar $p=1.0$); the difference lies in \emph{selective coverage}. \textbf{Panel B:} under identical hybrid retrieval (Recall@8+win $=79.1\%$), both chat judges concentrate almost all probability mass at the extremes and reach significantly lower AUROC than every decision model (paired bootstrap, Table~\ref{tab:stats}). NLI encoders are omitted from Panel~B because multi-turn dialogue answerability ($\sim$1{,}300 tokens) exceeds their 512-token window and $(\text{premise}, \text{hypothesis})$ format.}
 \label{tab:public}
 \begin{tabular}{lrrrrrrr}
 \toprule
@@ -514,22 +604,24 @@ def build_table_public_eval() -> str:
 """ + "\n".join(rows_lc) + r"""
 \bottomrule
 \end{tabular}
-\par\vspace{2pt}\parbox{\textwidth}{\scriptsize $^*$OpenRouter synthetic billing tokens (1 per evaluated question, i.e., 2 per 2-question pass; zero prose generated). $^\dagger$\texttt{MS Dec-1.1}: $N=297$ (3 HTTP 429 rate limits on items 502, 1175, 1290).}
+\par\vspace{2pt}\parbox{\textwidth}{\scriptsize $^*$OpenRouter synthetic billing tokens (1 per evaluated question, i.e., 2 per 2-question pass; zero prose generated). $^\dagger$\texttt{MS Dec-1.1}: $N=297$ (3 HTTP 429 rate limits on items 502, 1175, 1290). Local NLI CPU latencies (24 threads) are not directly comparable to datacenter-GPU API latencies ($\sim$5--15\,ms on a single GPU).}
 \end{table*}
 """
 
 
 def main() -> None:
     summaries = json.loads((BENCH / "summary.json").read_text(encoding="utf-8"))
-    tab1, tab2, tab3 = build_tables(summaries)
+    nli_raw = load_nli_raw()
+    nli_sum = nli_decision_summaries(nli_raw)
+    tab1, tab2, tab3 = build_tables(summaries, nli_sum)
     (GEN / "tab_task1.tex").write_text(tab1, encoding="utf-8")
     (GEN / "tab_task2.tex").write_text(tab2, encoding="utf-8")
     (GEN / "tab_task3.tex").write_text(tab3, encoding="utf-8")
-    (GEN / "tab_public_eval.tex").write_text(build_table_public_eval(), encoding="utf-8")
+    (GEN / "tab_public_eval.tex").write_text(build_table_public_eval(nli_scifact_summaries(nli_raw)), encoding="utf-8")
     (GEN / "fig_choice_ablation.tex").write_text(build_fig_choice_ablation(summaries), encoding="utf-8")
     (GEN / "fig_open_world.tex").write_text(build_fig_open_world(), encoding="utf-8")
     (GEN / "fig_pareto_corrob.tex").write_text(build_fig_pareto_and_corrob(summaries), encoding="utf-8")
-    print("Generated 4 LaTeX tables and 3 PGFPlots figures in", GEN)
+    print("Generated 4 LaTeX tables and 3 PGFPlots figures in", GEN, "| NLI models:", list(nli_raw))
 
 
 if __name__ == "__main__":

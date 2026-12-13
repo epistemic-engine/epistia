@@ -175,7 +175,9 @@ async fn main() -> epistia::Result<()> {
         match r.status {
             epistia::EdgeStatus::Confirmed => conf += 1,
             epistia::EdgeStatus::Rejected => rej += 1,
-            epistia::EdgeStatus::Proposed | epistia::EdgeStatus::Superseded => prop += 1,
+            epistia::EdgeStatus::Proposed
+            | epistia::EdgeStatus::Tentative
+            | epistia::EdgeStatus::Superseded => prop += 1,
         }
         if r.status != epistia::EdgeStatus::Confirmed {
             println!("  {} {:?} p={:.3} gate={:?}", r.edge_id, r.status, r.answer.probability, r.answer.gate);

@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS node (
   layer      TEXT NOT NULL DEFAULT 'base',
   props      JSONB,
   deleted_at TEXT,
+  valid_from TEXT,
+  valid_until TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   search_tsv tsvector GENERATED ALWAYS AS (
@@ -41,6 +43,7 @@ CREATE INDEX IF NOT EXISTS node_ns_kind ON node(namespace, kind);
 CREATE INDEX IF NOT EXISTS node_ns_layer ON node(namespace, layer);
 CREATE INDEX IF NOT EXISTS node_ns_layer_kind ON node(namespace, layer, kind);
 CREATE INDEX IF NOT EXISTS node_ns_deleted ON node(namespace, deleted_at);
+CREATE INDEX IF NOT EXISTS node_validity ON node(namespace, valid_from, valid_until);
 CREATE UNIQUE INDEX IF NOT EXISTS node_ns_slug ON node(namespace, slug)
   WHERE slug IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS node_search_tsv_idx ON node USING GIN (search_tsv)
@@ -59,8 +62,11 @@ CREATE TABLE IF NOT EXISTS edge (
   evidence    TEXT,
   valid_from  TEXT,
   valid_until TEXT,
-  layer       TEXT NOT NULL DEFAULT 'base',
-  created_at  TEXT NOT NULL
+  layer         TEXT NOT NULL DEFAULT 'base',
+  props         JSONB,
+  judged_at     TEXT,
+  superseded_at TEXT,
+  created_at    TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS edge_src ON edge(src, status);
@@ -68,6 +74,51 @@ CREATE INDEX IF NOT EXISTS edge_dst ON edge(dst, status);
 CREATE INDEX IF NOT EXISTS edge_rel ON edge(rel_id);
 CREATE INDEX IF NOT EXISTS edge_validity ON edge(namespace, status, valid_from, valid_until);
 CREATE INDEX IF NOT EXISTS edge_ns_layer ON edge(namespace, layer, status);
+CREATE INDEX IF NOT EXISTS edge_props_gin ON edge USING GIN (props);
+CREATE INDEX IF NOT EXISTS edge_tx_time ON edge(namespace, created_at, judged_at, superseded_at);
+
+-- Append-only transaction-time version histories (Schema v10)
+CREATE TABLE IF NOT EXISTS node_version (
+  id          TEXT PRIMARY KEY,
+  node_id     TEXT NOT NULL REFERENCES node(id) ON DELETE CASCADE,
+  namespace   TEXT NOT NULL,
+  version_num BIGINT NOT NULL,
+  kind        TEXT NOT NULL,
+  label       TEXT NOT NULL,
+  slug        TEXT,
+  body        TEXT NOT NULL,
+  layer       TEXT NOT NULL,
+  props       JSONB,
+  valid_from  TEXT,
+  valid_until TEXT,
+  source_id   TEXT REFERENCES source(id),
+  deleted_at  TEXT,
+  tx_from     TEXT NOT NULL,
+  tx_until    TEXT NOT NULL,
+  UNIQUE (node_id, version_num)
+);
+CREATE INDEX IF NOT EXISTS node_version_lookup ON node_version(node_id, tx_from, tx_until);
+
+CREATE TABLE IF NOT EXISTS edge_history (
+  id            TEXT PRIMARY KEY,
+  edge_id       TEXT NOT NULL REFERENCES edge(id) ON DELETE CASCADE,
+  namespace     TEXT NOT NULL,
+  version_num   BIGINT NOT NULL,
+  weight        DOUBLE PRECISION NOT NULL,
+  judge_p       DOUBLE PRECISION,
+  status        TEXT NOT NULL,
+  evidence      TEXT,
+  valid_from    TEXT,
+  valid_until   TEXT,
+  layer         TEXT NOT NULL,
+  props         JSONB,
+  judged_at     TEXT,
+  superseded_at TEXT,
+  tx_from       TEXT NOT NULL,
+  tx_until      TEXT NOT NULL,
+  UNIQUE (edge_id, version_num)
+);
+CREATE INDEX IF NOT EXISTS edge_history_lookup ON edge_history(edge_id, tx_from, tx_until);
 
 CREATE TABLE IF NOT EXISTS mention (
   id         TEXT PRIMARY KEY,
@@ -274,7 +325,54 @@ CREATE TRIGGER trg_inverse_ns
 BEFORE INSERT ON relation_inverse
 FOR EACH ROW EXECUTE FUNCTION epistia_check_inverse_ns();
 
--- Views (exact parity with Schema v9)
+-- Reversible content-node alias (Schema v10, symmetric with relation_alias)
+CREATE TABLE IF NOT EXISTS node_alias (
+  alias_id     TEXT PRIMARY KEY REFERENCES node(id) ON DELETE CASCADE,
+  canonical_id TEXT NOT NULL REFERENCES node(id) ON DELETE CASCADE,
+  source_id    TEXT REFERENCES source(id) ON DELETE SET NULL,
+  judge_p      DOUBLE PRECISION,
+  decision_id  TEXT REFERENCES decision(id),
+  created_at   TEXT NOT NULL,
+  CHECK (alias_id <> canonical_id)
+);
+CREATE INDEX IF NOT EXISTS node_alias_canonical ON node_alias(canonical_id);
+
+CREATE OR REPLACE FUNCTION epistia_check_node_alias() RETURNS TRIGGER AS $$
+DECLARE
+  a_ns   TEXT;
+  c_ns   TEXT;
+  a_kind TEXT;
+  c_kind TEXT;
+  a_del  TEXT;
+  c_del  TEXT;
+BEGIN
+  SELECT namespace, kind, deleted_at INTO a_ns, a_kind, a_del FROM node WHERE id = NEW.alias_id;
+  SELECT namespace, kind, deleted_at INTO c_ns, c_kind, c_del FROM node WHERE id = NEW.canonical_id;
+  IF COALESCE(a_ns, '') <> COALESCE(c_ns, '') THEN
+    RAISE EXCEPTION 'node_alias cannot cross namespaces';
+  END IF;
+  IF COALESCE(a_kind, '') = 'relation' OR COALESCE(c_kind, '') = 'relation' THEN
+    RAISE EXCEPTION 'node_alias cannot link kind=relation nodes';
+  END IF;
+  IF a_del IS NOT NULL OR c_del IS NOT NULL THEN
+    RAISE EXCEPTION 'node_alias cannot link soft-deleted nodes';
+  END IF;
+  IF EXISTS (SELECT 1 FROM node_alias WHERE alias_id = NEW.canonical_id AND alias_id <> NEW.alias_id) THEN
+    RAISE EXCEPTION 'node_alias 1-hop invariant: canonical_id is already an alias';
+  END IF;
+  IF EXISTS (SELECT 1 FROM node_alias WHERE canonical_id = NEW.alias_id) THEN
+    RAISE EXCEPTION 'node_alias 1-hop invariant: alias_id is already a canonical target';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_node_alias_check ON node_alias;
+CREATE TRIGGER trg_node_alias_check
+BEFORE INSERT OR UPDATE ON node_alias
+FOR EACH ROW EXECUTE FUNCTION epistia_check_node_alias();
+
+-- Views (Schema v10: resolve src, dst, and rel_id through node_alias + relation_alias)
 
 CREATE OR REPLACE VIEW relation_inverse_both AS
 SELECT rel_a AS rel, rel_b AS inverse FROM relation_inverse
@@ -282,21 +380,29 @@ UNION ALL
 SELECT rel_b AS rel, rel_a AS inverse FROM relation_inverse;
 
 CREATE OR REPLACE VIEW edge_resolved AS
-SELECT e.id, e.namespace, e.src, e.dst,
-       COALESCE(a.canonical_id, e.rel_id) AS rel_id,
+SELECT e.id, e.namespace,
+       COALESCE(sa.canonical_id, e.src) AS src,
+       COALESCE(da.canonical_id, e.dst) AS dst,
+       COALESCE(ra.canonical_id, e.rel_id) AS rel_id,
        e.weight, e.judge_p, e.status, e.evidence, e.created_at,
-       e.valid_from, e.valid_until, e.layer
+       e.valid_from, e.valid_until, e.layer, e.props,
+       e.judged_at, e.superseded_at,
+       e.src AS raw_src, e.dst AS raw_dst, e.rel_id AS raw_rel_id
 FROM edge e
-LEFT JOIN relation_alias a ON a.alias_id = e.rel_id;
+LEFT JOIN node_alias sa ON sa.alias_id = e.src
+LEFT JOIN node_alias da ON da.alias_id = e.dst
+LEFT JOIN relation_alias ra ON ra.alias_id = e.rel_id;
 
 CREATE OR REPLACE VIEW edge_traversable AS
-SELECT id, namespace, src AS from_id, dst AS to_id, rel_id, judge_p, status, 0 AS flipped, valid_from, valid_until, layer
+SELECT id, namespace, src AS from_id, dst AS to_id, rel_id, judge_p, status, 0 AS flipped, valid_from, valid_until, layer, props, judged_at, superseded_at
 FROM edge_resolved
+WHERE src <> dst OR raw_src = raw_dst
 UNION ALL
 SELECT e.id, e.namespace, e.dst AS from_id, e.src AS to_id,
-       i.inverse AS rel_id, e.judge_p, e.status, 1 AS flipped, e.valid_from, e.valid_until, e.layer
+       i.inverse AS rel_id, e.judge_p, e.status, 1 AS flipped, e.valid_from, e.valid_until, e.layer, e.props, e.judged_at, e.superseded_at
 FROM edge_resolved e
-JOIN relation_inverse_both i ON i.rel = e.rel_id;
+JOIN relation_inverse_both i ON i.rel = e.rel_id
+WHERE e.src <> e.dst OR e.raw_src = e.raw_dst;
 
 -- Isolated Application State Tables (Schema v9 AppStore)
 

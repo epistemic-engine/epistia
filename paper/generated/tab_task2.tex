@@ -2,7 +2,7 @@
 \centering
 \footnotesize
 \setlength{\tabcolsep}{5.2pt}
-\caption{\textbf{Task 2: Retrieval-Time Candidate Selection ($N=30$, $m=0.20$) and Explicit \texttt{none}-Option Ablation ($N=10$).} Removing \texttt{none} causes decision models to hallucinate a confident wrong winner ($\mu \ge 0.20$) on 20--80\% of unanswerable queries (and 10\% on both Chat LLM-as-Judge baselines); adding \texttt{none} drops forced hallucination to 0.0\% for 8 of 9 models while preserving 100\% unique-winner accuracy. Multi-winner ambiguity abstention varies sharply across decision-model vendors (\texttt{Gemini Dec-1}: 100\% vs.\ \texttt{MS Dec-1.1}: 20\%).}
+\caption{\textbf{Task 2: retrieval-time candidate selection ($N=30$, $m=0.20$) and \texttt{none}-option ablation ($N=10$ absent queries).} Each cell is based on 10 items (1 item $=10$\,pp). Across the seven decision models, adding \texttt{none} raises mean honesty on absent queries from 45.7\% to 97.1\%, improving strictly on 10/10 independent items (exact sign test $p=0.002$) and 7/7 models ($p=0.016$; 3/7 individually significant at $N=10$; Table~\ref{tab:stats}). NLI cross-encoders are omitted: they have no native multi-candidate \texttt{choice} interface.}
 \label{tab:task2}
 \begin{tabular}{lrrrrr}
 \toprule

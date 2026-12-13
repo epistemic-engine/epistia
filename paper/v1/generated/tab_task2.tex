@@ -1,0 +1,22 @@
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5.2pt}
+\caption{\textbf{Task 2: Retrieval-Time Candidate Selection ($N=30$, $m=0.20$) and Explicit \texttt{none}-Option Ablation ($N=10$).} Removing \texttt{none} causes decision models to hallucinate a confident wrong winner ($\mu \ge 0.20$) on 20--80\% of unanswerable queries (and 10\% on both Chat LLM-as-Judge baselines); adding \texttt{none} drops forced hallucination to 0.0\% for 8 of 9 models while preserving 100\% unique-winner accuracy. Multi-winner ambiguity abstention varies sharply across decision-model vendors (\texttt{Gemini Dec-1}: 100\% vs.\ \texttt{MS Dec-1.1}: 20\%).}
+\label{tab:task2}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Model} & \textbf{Unique Winner $\uparrow$} & \textbf{Absent (\texttt{none}) $\uparrow$} & \textbf{Ambig.\ Abstain $\uparrow$} & \textbf{No-\texttt{none} Halluc.\ $\downarrow$} & \textbf{With-\texttt{none} Halluc.\ $\downarrow$} \\
+\midrule
+Jev 1.14 & 100.0\% & \textbf{100.0\%} & 70.0\% & 70.0\% & \textbf{0.0\%} \\
+Gemini Dec-1 & 100.0\% & \textbf{100.0\%} & \textbf{100.0\%} & 80.0\% & \textbf{0.0\%} \\
+GPT-6 Luna & 100.0\% & \textbf{100.0\%} & 30.0\% & 40.0\% & \textbf{0.0\%} \\
+MS Dec-1.1 & 100.0\% & \textbf{100.0\%} & 20.0\% & 30.0\% & \textbf{0.0\%} \\
+Liquid d1.3 & 100.0\% & 70.0\% & 50.0\% & 60.0\% & 20.0\% \\
+Pplx v1.3 & 100.0\% & \textbf{100.0\%} & 50.0\% & 80.0\% & \textbf{0.0\%} \\
+Kev 9B (loc) & 100.0\% & 90.0\% & 40.0\% & 20.0\% & \textbf{0.0\%} \\
+DeepSeek Chat & 100.0\% & 90.0\% & 60.0\% & 10.0\% & \textbf{0.0\%} \\
+Gem 3.5 FL & 100.0\% & \textbf{100.0\%} & 80.0\% & 10.0\% & \textbf{0.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -102,7 +102,11 @@ pub async fn evaluate_structured_nodes(
     // Load direct child nodes via `part_of` (child -> root) and `contains` (root -> child)
     let all_edges = epistia
         .store()
-        .resolved_edges(&ns, &[EdgeStatus::Confirmed, EdgeStatus::Proposed], None)
+        .resolved_edges(
+            &ns,
+            &[EdgeStatus::Confirmed, EdgeStatus::Tentative, EdgeStatus::Proposed],
+            None,
+        )
         .await
         .map_err(|e| e.to_string())?;
     let mut child_ids: Vec<String> = Vec::new();
@@ -277,11 +281,13 @@ async fn run_dataset_level_eval(
     let ns = epistia.namespace().to_string();
     let root_id = root.id.clone().unwrap_or_default();
 
-    // Pull up to 12 existing domain concepts from the graph for cross-layer linking
+    // Pull up to 12 existing domain concepts from the graph for cross-layer linking.
+    // Over-fetch before filtering out `dataset`/`record_group`/`record` rows so a dataset's
+    // own children (which all repeat `root.label`) never crowd out domain concepts.
     let recall_opts = if epistia.embedder().is_some() {
-        RecallOpts::hybrid(12)
+        RecallOpts::hybrid(64)
     } else {
-        RecallOpts::text_only(12)
+        RecallOpts::text_only(64)
     };
     let existing_hits = epistia
         .recall(&root.label, recall_opts)

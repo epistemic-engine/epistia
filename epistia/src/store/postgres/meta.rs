@@ -135,7 +135,7 @@ impl PostgresStore {
         let edge_counts = client
             .query(
                 "SELECT layer, COUNT(*) FROM edge
-                 WHERE namespace = $1 AND status IN ('confirmed', 'proposed')
+                 WHERE namespace = $1 AND status IN ('confirmed', 'tentative', 'proposed')
                  GROUP BY layer",
                 &[&namespace],
             )
@@ -249,7 +249,7 @@ impl PostgresStore {
         let node_rows = if has_vec {
             client
                 .query(
-                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at, v.embedding
+                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at, n.valid_from, n.valid_until, v.embedding
                      FROM node n LEFT JOIN node_vec v ON v.node_id = n.id
                      WHERE n.namespace = $1 AND n.deleted_at IS NULL
                        AND ($2::text[] IS NULL OR n.layer = ANY($2) OR n.kind = 'relation')",
@@ -260,7 +260,7 @@ impl PostgresStore {
         } else {
             client
                 .query(
-                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at
+                    "SELECT n.id, n.kind, n.label, n.slug, n.body, n.confidence, n.source_id, n.layer, n.props, n.deleted_at, n.valid_from, n.valid_until
                      FROM node n
                      WHERE n.namespace = $1 AND n.deleted_at IS NULL
                        AND ($2::text[] IS NULL OR n.layer = ANY($2) OR n.kind = 'relation')",
@@ -282,7 +282,7 @@ impl PostgresStore {
                 node_ids.push(id.clone());
             }
             let vec_opt: Option<Vec<f32>> = if has_vec {
-                r.get::<_, Option<Vector>>(10).map(|v| v.to_vec())
+                r.get::<_, Option<Vector>>(12).map(|v| v.to_vec())
             } else {
                 None
             };
@@ -291,7 +291,7 @@ impl PostgresStore {
 
         let edge_rows = client
             .query(
-                "SELECT id, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer
+                "SELECT id, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer, props
                  FROM edge
                  WHERE namespace = $1
                    AND ($2::text[] IS NULL OR layer = ANY($2))
@@ -423,9 +423,12 @@ impl PostgresStore {
                 }
             }
             incoming_ids.insert(id.clone());
+            let vf = crate::temporal::normalize_optional_timestamp(n.valid_from.as_deref())?;
+            let vu = crate::temporal::normalize_optional_timestamp(n.valid_until.as_deref())?;
+            crate::temporal::validate_validity_interval(vf.as_deref(), vu.as_deref())?;
             tx.execute(
-                "INSERT INTO node(id, namespace, kind, label, slug, body, confidence, source_id, layer, props, deleted_at, created_at, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, $11, $11)
+                "INSERT INTO node(id, namespace, kind, label, slug, body, confidence, source_id, layer, props, deleted_at, valid_from, valid_until, created_at, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, $11, $12, $13, $13)
                  ON CONFLICT(id) DO UPDATE SET
                    kind = excluded.kind,
                    label = excluded.label,
@@ -435,6 +438,8 @@ impl PostgresStore {
                    source_id = excluded.source_id,
                    layer = excluded.layer,
                    props = excluded.props,
+                   valid_from = excluded.valid_from,
+                   valid_until = excluded.valid_until,
                    deleted_at = NULL,
                    updated_at = excluded.updated_at",
                 &[
@@ -448,6 +453,8 @@ impl PostgresStore {
                     &mapped_sid,
                     &lay,
                     &n.props,
+                    &vf,
+                    &vu,
                     &now,
                 ],
             )
@@ -473,8 +480,8 @@ impl PostgresStore {
 
         for e in &snapshot.edges {
             tx.execute(
-                "INSERT INTO edge(id, namespace, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                "INSERT INTO edge(id, namespace, src, dst, rel_id, weight, judge_p, status, evidence, valid_from, valid_until, layer, props, created_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                  ON CONFLICT(id) DO UPDATE SET
                    weight = excluded.weight,
                    judge_p = excluded.judge_p,
@@ -482,7 +489,8 @@ impl PostgresStore {
                    evidence = excluded.evidence,
                    valid_from = excluded.valid_from,
                    valid_until = excluded.valid_until,
-                   layer = excluded.layer",
+                   layer = excluded.layer,
+                   props = excluded.props",
                 &[
                     &e.id,
                     &namespace,
@@ -496,6 +504,7 @@ impl PostgresStore {
                     &e.valid_from,
                     &e.valid_until,
                     &lay,
+                    &e.props,
                     &now,
                 ],
             )
@@ -1040,6 +1049,7 @@ impl PostgresStore {
             st.edges_by_status.insert(s.clone(), cnt);
             match s.as_str() {
                 "confirmed" => st.confirmed_edges = cnt,
+                "tentative" => st.tentative_edges = cnt,
                 "proposed" => st.proposed_edges = cnt,
                 "rejected" => st.rejected_edges = cnt,
                 "superseded" => st.superseded_edges = cnt,
@@ -1110,7 +1120,7 @@ impl PostgresStore {
             .query_one(
                 "SELECT COUNT(*) FROM edge_resolved e JOIN node r ON r.id = e.rel_id
                  WHERE e.namespace = $1 AND LOWER(r.label) IN ('variant_of', 'alias_of')
-                   AND e.status IN ('confirmed', 'proposed')",
+                   AND e.status IN ('confirmed', 'tentative', 'proposed')",
                 &[&namespace],
             )
             .await

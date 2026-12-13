@@ -333,6 +333,7 @@ async fn remember_structured_corroboration_and_same_src_rel_p4_conflict() {
             valid_from: None,
             valid_until: None,
             layer: None,
+            props: None,
             dst: "MacMini".into(),
         }],
         &RememberStructuredOpts {
@@ -368,6 +369,7 @@ async fn remember_structured_corroboration_and_same_src_rel_p4_conflict() {
             valid_from: Some("2026-12-06".into()),
             valid_until: None,
             layer: None,
+            props: None,
             dst: "LlamaBox".into(),
         }],
         &RememberStructuredOpts {
@@ -758,6 +760,7 @@ async fn remember_structured_merges_props_chunks_borderline_and_batches_hub_p4()
             valid_from: Some("2026-12-06".into()),
             valid_until: None,
             layer: None,
+            props: None,
             dst: "LlamaBox".into(),
         }],
         &RememberStructuredOpts {

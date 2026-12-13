@@ -26,12 +26,12 @@ use crate::graph::{Decay, ExpandOpts, PprOpts, PprResult, Subgraph};
 use crate::judge::JudgeCaps;
 use crate::model::{
     BatchOp, BatchReport, CommunityEdge, ContradictionDetail, Decision, DecisionRecord,
-    DecisionSummary, Edge, EdgeEvidenceInput, EdgeEvidenceRow, EdgeRow, EdgeStatus, EdgeUsage,
-    EntityConnectivity, ExistingEdgeMatch, GlobalUsageSummary, Hit, LayerImportReport, LayerInfo,
-    LayerMeta, LayerSnapshot, NamespaceStats, Node, NodeFilter, NodeMention, NodeSummary,
-    NodeUpdate, NodeUsage, RecallOpts, RelationAliasRow, RelationCount, RelationInverseRow,
-    RelationTag, ResolvedEdgeRow, RestoreOutcome, SharedTargetGroup, SourceSpan,
-    TaggedRelationMember,
+    DecisionSummary, Edge, EdgeEvidenceInput, EdgeEvidenceRow, EdgeFilter, EdgeHistoryRow, EdgeRow,
+    EdgeStatus, EdgeUpdate, EdgeUsage, EntityConnectivity, ExistingEdgeMatch, GlobalUsageSummary,
+    Hit, LayerImportReport, LayerInfo, LayerMeta, LayerSnapshot, NamespaceStats, Node,
+    NodeAliasRow, NodeFilter, NodeMention, NodeSummary, NodeUpdate, NodeUsage, NodeVersion,
+    RecallOpts, RelationAliasRow, RelationCount, RelationInverseRow, RelationTag, ResolvedEdgeRow,
+    RestoreOutcome, SharedTargetGroup, SourceSpan, TaggedRelationMember,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -48,6 +48,26 @@ pub trait GraphStore: Send + Sync {
     ) -> Result<Vec<String>>;
 
     async fn get_node(&self, namespace: &str, id: &str) -> Result<Option<Node>>;
+
+    /// Bi-temporal point-in-time node lookup (Schema v10):
+    /// - `known_at`: transaction/system time (`created_at <= known_at`, reconstructing historical
+    ///   state from `node_version` and excluding nodes soft-deleted as of `known_at`).
+    /// - `as_of`: real-world validity time (`[valid_from, valid_until)`).
+    async fn get_node_at(
+        &self,
+        namespace: &str,
+        id: &str,
+        as_of: Option<&str>,
+        known_at: Option<&str>,
+    ) -> Result<Option<Node>>;
+
+    /// Full append-only transaction-time revision history for a node (`node_version` rows
+    /// ordered by `version_num ASC`, ending with the current `node` head row where `tx_until = None`).
+    async fn node_history(&self, namespace: &str, id: &str) -> Result<Vec<NodeVersion>>;
+
+    /// Full append-only transaction-time revision history for an edge (`edge_history` rows
+    /// ordered by `version_num ASC`, ending with the current `edge` head row where `tx_until = None`).
+    async fn edge_history(&self, namespace: &str, edge_id: &str) -> Result<Vec<EdgeHistoryRow>>;
 
     /// Look up an active (non-soft-deleted) node by exact `(namespace, slug)` (Schema v9).
     async fn get_node_by_slug(&self, namespace: &str, slug: &str) -> Result<Option<Node>>;
@@ -78,6 +98,33 @@ pub trait GraphStore: Send + Sync {
 
     /// Execute multiple graph mutations in a single atomic transaction (full rollback on any error).
     async fn apply_batch(&self, namespace: &str, ops: Vec<BatchOp>) -> Result<BatchReport>;
+
+    /// Reversible content-node alias (`alias_id -> canonical_id`, Schema v10).
+    /// Atomically flattens any existing `X -> alias_id` aliases to `X -> canonical_id`
+    /// to preserve the 1-hop invariant. Forbids cross-namespace, `kind='relation'`,
+    /// or soft-deleted endpoints.
+    async fn alias_node(
+        &self,
+        namespace: &str,
+        alias_id: &str,
+        canonical_id: &str,
+        source_id: Option<&str>,
+        judge_p: Option<f64>,
+        decision_id: Option<&str>,
+    ) -> Result<()>;
+
+    /// Remove a reversible content-node alias (`node_alias`) without modifying any edges or mentions.
+    async fn unalias_node(&self, namespace: &str, alias_id: &str) -> Result<bool>;
+
+    /// List content-node aliases in `namespace` (optionally filtered to one `canonical_id`).
+    async fn list_node_aliases(
+        &self,
+        namespace: &str,
+        canonical_id: Option<&str>,
+    ) -> Result<Vec<NodeAliasRow>>;
+
+    /// Resolve a node ID through `node_alias` to its canonical ID (returns `id` unchanged if not aliased).
+    async fn resolve_canonical_node_id(&self, namespace: &str, id: &str) -> Result<String>;
 
     /// Raw edge rows incident to any node in `node_ids` or matching `extra_edge_ids`
     /// (including edges on soft-deleted nodes and rejected/superseded edges; used by Undo/Redo snapshots).
@@ -253,6 +300,13 @@ pub trait GraphStore: Send + Sync {
     async fn add_edge(&self, namespace: &str, edge: Edge) -> Result<String>;
 
     async fn get_edge(&self, namespace: &str, id: &str) -> Result<Option<EdgeRow>>;
+
+    /// Field-level edge update (including RFC 7396 merge patch on `edge.props`, Schema v10).
+    async fn update_edge(&self, namespace: &str, id: &str, u: &EdgeUpdate) -> Result<bool>;
+
+    /// Structured, paginated edge query supporting endpoints, relation, status, layer,
+    /// `as_of`, and parameterized `edge.props` predicates (Schema v10).
+    async fn query_edges(&self, namespace: &str, filter: &EdgeFilter) -> Result<Vec<ResolvedEdgeRow>>;
 
     async fn has_active_edge(
         &self,

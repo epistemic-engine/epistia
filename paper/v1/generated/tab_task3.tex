@@ -1,0 +1,22 @@
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{\textbf{Tasks 3A \& 3B: Open-World Negation Decomposition ($N=15$) and Contradiction Detection ($N=15$, $m=0.20$).} With Epistia's 2-question atomic decomposition (\texttt{positive} + \texttt{explicit\_refutation} in one forward pass), \texttt{Liquid d1.3} reaches 100.0\% 3-way Open-World accuracy and \texttt{Pplx v1.3} and local \texttt{Kev 9B} reach 93.3\%, substantially outperforming both Chat LLM-as-Judge baselines (\texttt{DeepSeek Chat}: 60.0\%, \texttt{Gem 3.5 FL}: 40.0\%). Eight of nine models achieve 0.0\% false positives on non-exclusive relations and distinct-scope pairs.}
+\label{tab:task3}
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Model} & \textbf{OW 3-Way Acc $\uparrow$} & \textbf{Closed-World FP $\downarrow$} & \textbf{P4 Recall $\uparrow$} & \textbf{P4 F1 $\uparrow$} & \textbf{Non-Excl.\ FP $\downarrow$} & \textbf{Distinct-Scope FP $\downarrow$} \\
+\midrule
+Jev 1.14 & 73.3\% & 0.0\% & 80.0\% & 88.9\% & 0.0\% & 0.0\% \\
+Gemini Dec-1 & 73.3\% & 0.0\% & 80.0\% & 88.9\% & 0.0\% & 0.0\% \\
+GPT-6 Luna & 86.7\% & 0.0\% & 80.0\% & 88.9\% & 0.0\% & 0.0\% \\
+MS Dec-1.1 & 66.7\% & 0.0\% & 80.0\% & 88.9\% & 0.0\% & 0.0\% \\
+Liquid d1.3 & \textbf{100.0\%} & 0.0\% & 100.0\% & \textbf{100.0\%} & 0.0\% & 0.0\% \\
+Pplx v1.3 & 93.3\% & 0.0\% & 80.0\% & 88.9\% & 0.0\% & 0.0\% \\
+Kev 9B (loc) & 93.3\% & 0.0\% & 80.0\% & 80.0\% & 20.0\% & 0.0\% \\
+DeepSeek Chat & 60.0\% & 0.0\% & 100.0\% & \textbf{100.0\%} & 0.0\% & 0.0\% \\
+Gem 3.5 FL & 40.0\% & 0.0\% & 100.0\% & \textbf{100.0\%} & 0.0\% & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -249,6 +249,91 @@ class TestEpistiaSdkEndToEnd(unittest.TestCase):
         audit = self.kg.state("audit_log", limit=10)
         self.assertIsInstance(audit, dict)
 
+    def test_schema_v10_edge_props_node_alias_and_bitemporal_history(self) -> None:
+        # 1. Qualified edge.props + multilingual diacritics
+        res = self.kg.remember(
+            nodes=[
+                Node(
+                    kind="topic",
+                    label="Belastingplichtige",
+                    body="Een coöperatie betaalt een éénmalige heffing.",
+                ),
+                Node(
+                    kind="topic",
+                    label="Belastingplichtige Alias",
+                    body="Alternatieve vermelding van dezelfde coöperatie.",
+                ),
+                Node(
+                    kind="topic",
+                    label="Tarief 2025",
+                    body="Standaard tarief voor belastingjaar 2025.",
+                ),
+            ],
+            edges=[
+                Edge(
+                    src="Belastingplichtige",
+                    rel_label="has_rate",
+                    dst="Tarief 2025",
+                    props={"dataset": "fiscal-2025", "scope": "domestic"},
+                )
+            ],
+            source_uri="docs/fiscal.md",
+            semantic_dedup=False,
+        )
+        nodes_by_label = {n["label"]: n["id"] for n in (res.get("nodes") or [])}
+        canonical_id = nodes_by_label["Belastingplichtige"]
+        alias_id = nodes_by_label["Belastingplichtige Alias"]
+
+        # Multilingual FTS5 recall without diacritics
+        rec_nl = self.kg.recall("cooperatie eenmalige", mode="text", hops=0)
+        hits_nl = rec_nl.get("hits") or rec_nl.get("nodes") or []
+        self.assertTrue(len(hits_nl) >= 1, f"Expected Dutch diacritic recall hits, got: {rec_nl}")
+
+        # Query proposed edges by edge.props (default query_edges returns confirmed edges only)
+        eq = self.kg.query_edges(
+            rel_label="has_rate",
+            statuses=["proposed"],
+            props=[PropFilter("dataset", "eq", "fiscal-2025")],
+        )
+        self.assertEqual(eq.status, "confident")
+        self.assertEqual(len(eq.edges), 1)
+        edge_id = eq.edges[0]["id"]
+        self.assertEqual(eq.edges[0]["props"]["scope"], "domestic")
+
+        # Confirm edge & update edge props via RFC 7396 merge
+        self.kg.resolve("confirm_edge", edge_id=edge_id, reason="Verified in SDK test")
+        self.kg.update_edge(edge_id, merge_props={"verified_by": "sdk"})
+        eq2 = self.kg.query_edges(props=[PropFilter("verified_by", "eq", "sdk")])
+        self.assertEqual(eq2.status, "confident")
+        self.assertEqual(len(eq2.edges), 1)
+
+        # Edge history recorded the pre-update revision
+        eh = self.kg.edge_history(edge_id)
+        self.assertGreaterEqual(len(eh.get("versions") or []), 1)
+
+        # Update node body -> check append-only node_history & known_at time-travel
+        self.kg.update_node(
+            node_id=canonical_id,
+            body="Bijgewerkte beschrijving na wetswijziging 2026.",
+        )
+        nh = self.kg.node_history(canonical_id)
+        versions = nh.get("versions") or []
+        self.assertGreaterEqual(len(versions), 1)
+        t_before_edit = versions[0]["tx_from"]
+        q_past = self.kg.query_nodes(
+            kind="topic",
+            include_body=True,
+            known_at=t_before_edit,
+        )
+        past_by_id = {n["id"]: n for n in q_past.nodes}
+        self.assertIn("éénmalige", past_by_id[canonical_id]["body"])
+
+        # Reversible node_alias + unalias_node
+        al = self.kg.alias_node(alias_id, canonical_id)
+        self.assertEqual(al.get("action"), "alias_node")
+        unal = self.kg.unalias_node(alias_id)
+        self.assertTrue(unal.get("removed"))
+
     def test_error_handling(self) -> None:
         with self.assertRaises(BinaryNotFoundError):
             find_epistia_binary("/nonexistent/path/to/epistia-mcp")

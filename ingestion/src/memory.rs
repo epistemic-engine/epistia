@@ -70,6 +70,8 @@ pub struct RememberEdgeInput {
     pub valid_until: Option<String>,
     #[serde(default)]
     pub layer: Option<String>,
+    #[serde(default)]
+    pub props: Option<Value>,
     pub dst: String,
 }
 
@@ -897,6 +899,7 @@ pub async fn remember_structured(
         valid_from: Option<String>,
         valid_until: Option<String>,
         layer: String,
+        props: Option<Value>,
     }
     let mut pending_edges: Vec<PendingNewEdge> = Vec::new();
     let mut edge_seen: HashSet<(String, String, String)> = HashSet::new();
@@ -990,6 +993,13 @@ pub async fn remember_structured(
                 .await
                 .map_err(|er| er.to_string())?;
             report.edges_corroborated += 1;
+            if let Some(ep) = &e.props {
+                epistia::validate_props_object(ep).map_err(|er| er.to_string())?;
+                let _ = c
+                    .store()
+                    .update_edge(ns, &existing.id, &epistia::EdgeUpdate::merge_props(ep.clone()))
+                    .await;
+            }
             if via_synonym {
                 report.edges_synonym_corroborated += 1;
             }
@@ -1075,6 +1085,9 @@ pub async fn remember_structured(
             Some(raw) => epistia::normalize_layer_name(raw).map_err(|er| er.to_string())?,
             None => default_layer.clone(),
         };
+        if let Some(ep) = &e.props {
+            epistia::validate_props_object(ep).map_err(|er| er.to_string())?;
+        }
         pending_edges.push(PendingNewEdge {
             src,
             rel_id,
@@ -1085,6 +1098,7 @@ pub async fn remember_structured(
             valid_from: vf,
             valid_until: vu,
             layer: edge_layer,
+            props: e.props.clone(),
         });
     }
 
@@ -1132,6 +1146,7 @@ pub async fn remember_structured(
         }
         edge.valid_from = pe.valid_from.clone();
         edge.valid_until = pe.valid_until.clone();
+        edge.props = pe.props.clone();
 
         let eid = c.add_edge(edge).await.map_err(|er| er.to_string())?;
         let _ = c
@@ -1462,6 +1477,7 @@ pub async fn remember_note(
             valid_from: e.valid_from,
             valid_until: e.valid_until,
             layer: None,
+            props: None,
             dst: e.dst,
         })
         .collect();

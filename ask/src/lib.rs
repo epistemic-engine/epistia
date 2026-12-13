@@ -44,6 +44,8 @@ pub struct AskOpts {
     pub tag_threshold: Option<f32>,
     /// Optional ISO-8601 point-in-time timestamp (`as_of`) for bi-temporal queries.
     pub as_of: Option<String>,
+    /// Optional ISO-8601 transaction/system timestamp (`known_at`, Schema v10) reconstructing what the system knew at `known_at`.
+    pub known_at: Option<String>,
     /// Optional overlay layer filter (`None` = all layers in namespace).
     pub layers: Option<Vec<String>>,
     /// When true, run the optional D6 narrator over the finalized `AskResult`.
@@ -79,6 +81,7 @@ pub fn apply_tag_threshold(plan: &mut QueryPlan, tag_threshold: Option<f32>) {
                 }
             }
             SymbolicKind::QueryNodes { .. }
+            | SymbolicKind::QueryEdges { .. }
             | SymbolicKind::Traverse { .. }
             | SymbolicKind::CheckInvariants { .. } => {}
         }
@@ -122,6 +125,7 @@ impl Asker {
         plan.set_layers_if_unset(opts.layers);
         let exec_opts = ExecuteOpts {
             margin: opts.margin,
+            known_at: opts.known_at,
             include_source_spans: opts.include_source_spans,
             max_spans_per_item: opts.max_spans_per_item,
             include_node_props: opts.include_node_props,

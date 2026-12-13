@@ -49,6 +49,7 @@ pub fn tool_definitions() -> Value {
                     "include_proposed": { "type": "boolean", "default": true, "description": "Include proposed (unconfirmed) edges in neighborhood context" },
                     "include_superseded": { "type": "boolean", "default": false, "description": "Include superseded/expired historical edges in neighborhood context (default: false)" },
                     "as_of": { "type": "string", "description": "Optional ISO-8601 point-in-time timestamp (e.g. '2025-03-01') for bi-temporal graph retrieval; includes confirmed and later-superseded edges valid at `as_of`" },
+                    "known_at": { "type": "string", "description": "Optional ISO-8601 transaction/system timestamp (Schema v10) reconstructing what the system knew at `known_at` (via `node_version`, `edge_history`, and alias timestamps)" },
                     "layers": { "type": "array", "items": { "type": "string" }, "description": "Optional overlay layer filter (e.g. ['base', 'concepts']); omit to search across all layers in the namespace" }
                 },
                 "required": ["query"]
@@ -56,11 +57,11 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "epistia_remember",
-            "description": "Store operational memory into Epistia via TWO modes: (1) Structured mode (`nodes` + optional `edges`, 0 extra LLM calls): performs two-stage semantic entity deduplication (deterministic tiers + optional Kev borderline entity verification when `verify=true`), multi-source relation synonym corroboration, extended P4 contradiction checks (`same_pair` AND `same_src_rel`, e.g. service moved from Host A to Host B), and returns honest `related_existing_nodes` suggestions (never invents cosine edges). (2) Free-text note mode (`text`): pulls 3-track existing graph context + `reference_date` (default today), extracts grounded entities & named relations via the configured LLM, deduplicates, corroborates, and runs P1+P4 verification automatically (conflicts are recorded as contradictions for explicit `epistia_resolve`, never silently overwritten).",
+            "description": "Store operational memory into Epistia via TWO modes: (1) Structured mode (`nodes` + optional `edges`, 0 extra LLM calls): performs two-stage semantic entity deduplication (deterministic tiers + optional judge borderline entity verification when `verify=true`), multi-source relation synonym corroboration, extended contradiction checks (`same_pair` AND `same_src_rel`, e.g. service moved from Host A to Host B), and returns honest `related_existing_nodes` suggestions (never invents cosine edges). (2) Free-text note mode (`text`): pulls 3-track existing graph context + `reference_date` (default today), extracts grounded entities & named relations via the configured LLM, deduplicates, corroborates, and runs entailment + contradiction verification automatically (conflicts are recorded as contradictions for explicit `epistia_resolve`, never silently overwritten).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "text": { "type": "string", "description": "Free-text memory note mode (alternative to `nodes`/`edges`): automatically pulls existing graph context, extracts grounded nodes & named relations via configured LLM, deduplicates, corroborates, and runs P1/P4 verification." },
+                    "text": { "type": "string", "description": "Free-text memory note mode (alternative to `nodes`/`edges`): automatically pulls existing graph context, extracts grounded nodes & named relations via configured LLM, deduplicates, corroborates, and runs entailment and contradiction verification." },
                     "reference_date": { "type": "string", "description": "Optional ISO-8601 date (`YYYY-MM-DD`) for `text` mode to anchor relative time phrases like 'starting today' onto `valid_from` (default: today UTC)" },
                     "layer": { "type": "string", "default": "base", "description": "Optional default overlay layer for newly created nodes and edges (default: 'base'). Cross-layer edges from a writable layer into other/read-only layers are supported." },
                     "nodes": {
@@ -91,22 +92,23 @@ pub fn tool_definitions() -> Value {
                                 "valid_from": { "type": "string", "description": "Optional ISO-8601 real-world validity start (e.g. '2025-06-01'); omit/null if unbounded" },
                                 "valid_until": { "type": "string", "description": "Optional ISO-8601 real-world validity exclusive end (e.g. '2026-01-01'); omit/null if still valid" },
                                 "layer": { "type": "string", "description": "Optional per-edge layer override" },
+                                "props": { "type": "object", "description": "Optional structured JSON-object qualifiers (e.g. scope, dataset, metric, condition) stored in edge.props (Schema v10)" },
                                 "dst": { "type": "string" }
                             },
                             "required": ["src", "rel_label", "dst"]
                         }
                     },
                     "source_uri": { "type": "string", "default": "mcp://session", "description": "Provenance URI for this observation (e.g. mcp://session/2026-12-06/topic or file path)" },
-                    "source_text": { "type": "string", "description": "Optional supporting quote or session context stored in core `source.payload` for I11 span entailment" },
+                    "source_text": { "type": "string", "description": "Optional supporting quote or session context stored in `source.payload` for source-grounded entailment" },
                     "semantic_dedup": { "type": "boolean", "default": true, "description": "Enable semantic entity deduplication against existing nodes (default: true; set false for strict exact-label matching only)" },
-                    "verify": { "type": "boolean", "description": "Run P1 entailment + extended P4 contradiction checks (`same_pair` + `same_src_rel`) and Kev borderline entity dedup when a judge is configured (default: false for structured `nodes`/`edges`, true for free-text `text` mode)" },
+                    "verify": { "type": "boolean", "description": "Run edge entailment + extended contradiction checks (`same_pair` + `same_src_rel`) and borderline entity dedup when a judge is configured (default: false for structured `nodes`/`edges`, true for free-text `text` mode)" },
                     "link_variants": { "type": "boolean", "description": "Run focused `variant_of`/`alias_of` linking on newly created nodes when a judge is configured (default: false for structured mode, true for `text` mode)" }
                 }
             }
         },
         {
             "name": "epistia_check_claim",
-            "description": "Verify an atomic positive claim against the existing confirmed Epistia graph and its I11 source-text spans using Kev. Reflects true epistemic certainty: returns 'supported', 'refuted', 'uncertain' (below margin), 'conflicting' (only when an open contradiction directly conflicts with the claim, judged in the same Kev pass), or 'no_evidence'. Unrelated neighborhood contradictions are returned separately under related_contradictions. Quantified/negated claims are refused (D35).",
+            "description": "Verify an atomic positive claim against the existing confirmed Epistia graph and its verbatim source-text spans using the configured decision judge. Reflects true epistemic certainty: returns 'supported', 'refuted', 'uncertain' (below margin), 'conflicting' (only when an open contradiction directly conflicts with the claim, judged in the same pass), or 'no_evidence'. Unrelated neighborhood contradictions are returned separately under related_contradictions. Quantified or negated claims are refused (use epistia_ask with negated_claim/universal_check instead).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -114,6 +116,7 @@ pub fn tool_definitions() -> Value {
                     "hops": { "type": "integer", "minimum": 0, "maximum": 3, "default": 1 },
                     "margin": { "type": "number", "minimum": 0.0, "maximum": 0.5, "default": 0.2 },
                     "as_of": { "type": "string", "description": "Optional ISO-8601 point-in-time timestamp (e.g. '2025-03-01') to evaluate the claim against the graph as of that date" },
+                    "known_at": { "type": "string", "description": "Optional ISO-8601 transaction/system timestamp (Schema v10) reconstructing what the system knew at `known_at`" },
                     "layers": { "type": "array", "items": { "type": "string" }, "description": "Optional overlay layer filter (omit for all layers)" }
                 },
                 "required": ["claim"]
@@ -121,7 +124,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "epistia_reason",
-            "description": "Ask a singular / single-winner choice question over the Epistia graph via P2 choice selection (softmax over one best candidate + explicit `none`, D41). Always returns up to top_k (default 3) substantive top_answers with full node details and probabilities (filtered by min_probability floor, default 0.05) alongside explicit p_none, runner-up margin, gate status, pruned nodes, and decision_id. For plural / multi-answer questions ('which systems use X?', 'list all Y that Z'), use `epistia_ask` with `plan: {\"kind\":\"list_matching\", ...}` instead.",
+            "description": "Ask a singular / single-winner choice question over the Epistia graph via calibrated choice selection (softmax over candidate options plus an explicit `none` abstention slot). Always returns up to top_k (default 3) substantive top_answers with full node details and probabilities (filtered by min_probability floor, default 0.05) alongside explicit p_none, runner-up margin, gate status, pruned nodes, and decision_id. For plural / multi-answer questions ('which systems use X?', 'list all Y that Z'), use `epistia_ask` with `plan: {\"kind\":\"list_matching\", ...}` instead.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -133,6 +136,7 @@ pub fn tool_definitions() -> Value {
                     "top_k": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3, "description": "Maximum number of top substantive answers to return with full node details (default 3)" },
                     "min_probability": { "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 0.05, "description": "Noise floor below which trailing candidates are omitted from top_answers (default 0.05)" },
                     "as_of": { "type": "string", "description": "Optional ISO-8601 point-in-time timestamp (e.g. '2025-03-01') for bi-temporal reasoning" },
+                    "known_at": { "type": "string", "description": "Optional ISO-8601 transaction/system timestamp (Schema v10) reconstructing what the system knew at `known_at`" },
                     "layers": { "type": "array", "items": { "type": "string" }, "description": "Optional overlay layer filter (omit for all layers)" }
                 },
                 "required": ["query"]
@@ -159,7 +163,7 @@ pub fn tool_definitions() -> Value {
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["resolve_contradiction", "supersede", "confirm_edge", "reject_edge", "update_node"],
+                        "enum": ["resolve_contradiction", "supersede", "confirm_edge", "reject_edge", "update_node", "update_edge", "alias_node", "unalias_node"],
                         "description": "Lifecycle action to perform"
                     },
                     "contradiction_id": { "type": "string", "description": "Required for action=resolve_contradiction" },
@@ -184,6 +188,8 @@ pub fn tool_definitions() -> Value {
                     },
                     "edge_id": { "type": "string", "description": "Required for action=confirm_edge or reject_edge" },
                     "node_id": { "type": "string", "description": "For action=update_node: target node UUID (alternative to node_label)" },
+                    "alias_id": { "type": "string", "description": "Required for action=alias_node or unalias_node: content node UUID to alias or unalias" },
+                    "canonical_id": { "type": "string", "description": "Required for action=alias_node: canonical target content node UUID" },
                     "node_label": { "type": "string", "description": "For action=update_node: target content node label to resolve in the active namespace (alternative to node_id)" },
                     "label": { "type": "string", "description": "For action=update_node: new node label" },
                     "body": { "type": "string", "description": "For action=update_node: new node body (atomically re-embedded when changed)" },
@@ -251,6 +257,7 @@ pub fn tool_definitions() -> Value {
                     "margin": { "type": "number", "minimum": 0.0, "maximum": 0.5, "description": "Optional decision margin override (default: DB default_margin)" },
                     "tag_threshold": { "type": "number", "minimum": 0.5, "maximum": 0.99, "description": "Optional judge probability threshold for relation tag resolution/induction (default: 0.85 or DB judge.tag_threshold)" },
                     "as_of": { "type": "string", "description": "Optional ISO-8601 point-in-time timestamp (e.g. '2025-03-01') for bi-temporal queries" },
+                    "known_at": { "type": "string", "description": "Optional ISO-8601 transaction/system timestamp (Schema v10) reconstructing what the system knew at `known_at`" },
                     "layers": { "type": "array", "items": { "type": "string" }, "description": "Optional overlay layer filter (e.g. ['base', 'concepts']); omit to query across all layers" },
                     "include_source_spans": { "type": "boolean", "default": false, "description": "Attach verbatim `source_spans` hydrated from `edge_evidence` and `mention`+`source` tables (0 LLM, 0 Judge)" },
                     "max_spans_per_item": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Maximum source citations attached per referenced node/edge (default: 3)" },
@@ -259,9 +266,9 @@ pub fn tool_definitions() -> Value {
                     "auto_materialize": { "type": "boolean", "default": false, "description": "Opt-in: when deferred/pending base-layer sources match the query, automatically materialize up to `max_auto_materialize` of them via `epistia-ingest::materialize_nodes` and re-run the query once (default: false — keeps Ask strictly read-only unless requested)" },
                     "materialize_layer": { "type": "string", "default": "knowledge", "description": "Target overlay layer used when `auto_materialize: true` (default: 'knowledge')" },
                     "max_auto_materialize": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3, "description": "Safety cap on how many deferred base nodes a single `auto_materialize: true` call may deepen (default: 3, max: 10)" },
-                    "synthesize_answer": { "type": "boolean", "default": false, "description": "Decision-gated grounded answer synthesis (D6): generates a concise evidence-grounded answer ONLY when Epistia's epistemic gate passes (0 generator-LLM calls on `none_relevant`/`no_evidence`/`open_world_unproven`/`uncertain` abstention)" },
+                    "synthesize_answer": { "type": "boolean", "default": false, "description": "Decision-gated grounded answer synthesis: generates a concise evidence-grounded answer ONLY when Epistia's confidence gate passes (0 generator-LLM calls on `none_relevant`/`no_evidence`/`open_world_unproven`/`uncertain` abstention)" },
                     "allow_tentative_synthesis": { "type": "boolean", "default": false, "description": "Opt-in alongside `synthesize_answer: true`: allow tentative/below-margin evidence packs to synthesize an answer with an explicit uncertainty caveat (default: false)" },
-                    "narrate": { "type": "boolean", "default": false, "description": "Optional D6-separated narration via the configured LLM (default: false; harnesses normally render structured AskResult themselves)" }
+                    "narrate": { "type": "boolean", "default": false, "description": "Optional separate prose narration via the configured LLM (default: false; callers normally render structured AskResult themselves)" }
                 }
             }
         },
@@ -287,7 +294,7 @@ pub fn tool_definitions() -> Value {
                     "source_layers": { "type": "array", "items": { "type": "string" }, "description": "For action='import' or 'build_summaries': optional subset of source layers (default: all for import, ['base'] for build_summaries)" },
                     "full_rebuild": { "type": "boolean", "default": false, "description": "For action='build_summaries': wipe and rebuild all summaries instead of incremental SHA-256 fingerprint reuse (default: false)" },
                     "max_community_size": { "type": "integer", "minimum": 5, "maximum": 200, "default": 35, "description": "For action='build_summaries': soft max Level-0 community size before recursive split (default: 35)" },
-                    "verify_faithfulness": { "type": "boolean", "default": true, "description": "For action='build_summaries': run Kev P1 faithfulness gate on newly generated summaries (default: true)" },
+                    "verify_faithfulness": { "type": "boolean", "default": true, "description": "For action='build_summaries': run judge faithfulness gate on newly generated summaries (default: true)" },
                     "include_tentative": { "type": "boolean", "default": false, "description": "For action='build_summaries': include tentative judged edges during Louvain clustering (default: false)" },
                     "use_llm": { "type": "boolean", "description": "For action='build_summaries': synthesize prose via configured LLM (omit to auto-detect whether <db>.yaml `llm:` or EPISTIA_LLM_* is configured; pass false for fast deterministic extractive summaries)" },
                     "node_ids": { "type": "array", "items": { "type": "string" }, "description": "For action='promote' or 'materialize': target source node IDs" },
@@ -296,7 +303,7 @@ pub fn tool_definitions() -> Value {
                     "reason": { "type": "string", "description": "For action='promote': optional human/agent reason recorded in node.props.triage_reason" },
                     "reference_date": { "type": "string", "description": "For action='materialize': optional ISO-8601 reference date anchor for temporal edges" },
                     "context_hint": { "type": "string", "description": "For action='materialize': optional domain/scope context hint prepended to extraction" },
-                    "entail": { "type": "boolean", "default": true, "description": "For action='materialize': run surgical P1/P4 verification only on edges newly proposed by this run (default: true)" },
+                    "entail": { "type": "boolean", "default": true, "description": "For action='materialize': run surgical entailment and contradiction verification only on edges newly proposed by this run (default: true)" },
                     "refresh_summaries": { "type": "boolean", "default": false, "description": "For action='materialize': refresh 2-level community summaries after materializing (default: false)" }
                 }
             }
@@ -317,14 +324,14 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "epistia_state",
-            "description": "Manage isolated application & session state (`epistia::app`, Schema v9) strictly outside the knowledge graph, FTS5, and vector embeddings: save/read session handoffs (`save_handoff`, `get_handoff`), store arbitrary scratchpad/plan documents (`put_doc`, `get_doc`, `list_docs`, `delete_doc`), inspect the audit log (`audit_log`), execute atomic graph Undo/Redo (`undo`, `redo`), or inspect/restore soft-deleted nodes (`trash_list`, `trash_restore`).",
+            "description": "Manage isolated application & session state (`epistia::app`, Schema v9/v10) strictly outside the knowledge graph, FTS5, and vector embeddings: save/read session handoffs (`save_handoff`, `get_handoff`), store arbitrary scratchpad/plan documents (`put_doc`, `get_doc`, `list_docs`, `delete_doc`), inspect the audit log (`audit_log`), execute atomic graph Undo/Redo (`undo`, `redo`), inspect/restore soft-deleted nodes (`trash_list`, `trash_restore`), or inspect append-only bi-temporal revision history (`node_history`, `edge_history`).",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["save_handoff", "get_handoff", "put_doc", "get_doc", "list_docs", "delete_doc", "audit_log", "undo", "redo", "trash_list", "trash_restore"]
+                        "enum": ["save_handoff", "get_handoff", "put_doc", "get_doc", "list_docs", "delete_doc", "audit_log", "undo", "redo", "trash_list", "trash_restore", "node_history", "edge_history"]
                     },
                     "kind": { "type": "string", "description": "Document kind for put_doc/get_doc/list_docs/delete_doc (e.g. 'plan', 'scratchpad')" },
                     "key": { "type": "string", "description": "Document or handoff key (default 'latest' for handoffs)" },
@@ -336,7 +343,8 @@ pub fn tool_definitions() -> Value {
                     "data": { "type": "object", "description": "Optional structured JSON payload for save_handoff or put_doc" },
                     "scope": { "type": "string", "description": "Optional scope filter for audit_log" },
                     "actor": { "type": "string", "description": "Actor name recorded for undo/redo (default: 'mcp-agent')" },
-                    "node_id": { "type": "string", "description": "Soft-deleted node UUID for trash_restore" },
+                    "node_id": { "type": "string", "description": "Node UUID for trash_restore or node_history" },
+                    "edge_id": { "type": "string", "description": "Edge UUID for edge_history" },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 20 }
                 }
             }
@@ -362,7 +370,7 @@ pub fn tool_definitions() -> Value {
                     "max_graph_records": { "type": "integer", "minimum": 1, "maximum": 5000, "default": 250 },
                     "triage_scope": { "type": "string", "description": "Optional scope_context to run 3-tier epistemic triage on ingested nodes" },
                     "triage_mode": { "type": "string", "enum": ["lazy", "conservative", "eager"], "default": "lazy" },
-                    "entail": { "type": "boolean", "default": false, "description": "Run surgical P1/P4 verification on newly proposed edges (default: false)" }
+                    "entail": { "type": "boolean", "default": false, "description": "Run surgical entailment and contradiction verification on newly proposed edges (default: false)" }
                 }
             }
         }
@@ -520,6 +528,7 @@ struct AskToolArgs {
     margin: Option<f32>,
     tag_threshold: Option<f32>,
     as_of: Option<String>,
+    known_at: Option<String>,
     layers: Option<Vec<String>>,
     #[serde(default)]
     include_source_spans: bool,
@@ -631,6 +640,7 @@ async fn tool_ask(
     let surface = p.surface_unmaterialized || p.auto_materialize;
     let exec_opts = epistia_ask::ExecuteOpts {
         margin: p.margin,
+        known_at: p.known_at.clone(),
         include_source_spans: p.include_source_spans,
         max_spans_per_item: p.max_spans_per_item,
         include_node_props: p.include_node_props,
@@ -655,6 +665,7 @@ async fn tool_ask(
                     margin: p.margin,
                     tag_threshold: p.tag_threshold,
                     as_of: p.as_of.clone(),
+                    known_at: p.known_at.clone(),
                     layers: p.layers.clone(),
                     narrate: false, // narrate after optional auto_materialize pass
                     include_source_spans: p.include_source_spans,
@@ -1134,6 +1145,7 @@ struct RecallArgs {
     #[serde(default)]
     include_superseded: bool,
     as_of: Option<String>,
+    known_at: Option<String>,
     layers: Option<Vec<String>>,
 }
 fn default_recall_limit() -> usize { 10 }
@@ -1208,6 +1220,7 @@ async fn tool_recall(c: &Epistia, args: Value) -> Result<Value, String> {
                     .bidirectional(true)
                     .include_proposed(p.include_proposed)
                     .as_of_opt(p.as_of.clone())
+                    .known_at_opt(p.known_at.clone())
                     .layers_opt(p.layers.clone()),
             )
             .await
@@ -1321,7 +1334,9 @@ async fn tool_recall(c: &Epistia, args: Value) -> Result<Value, String> {
         "semantic" => RecallOpts::semantic_only(fetch),
         _ => RecallOpts::text_only(fetch),
     }
-    .layers_opt(p.layers.clone());
+    .layers_opt(p.layers.clone())
+    .as_of_opt(p.as_of.clone())
+    .known_at_opt(p.known_at.clone());
     if is_metanode_kind {
         if let Some(k) = kind_filter {
             opts = opts.kind(k);
@@ -1335,14 +1350,26 @@ async fn tool_recall(c: &Epistia, args: Value) -> Result<Value, String> {
         }
     }
     let hit_ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
-    let nodes_map: HashMap<String, Node> = c
-        .store()
-        .nodes_by_ids(ns, &hit_ids)
-        .await
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .map(|n| (n.id.clone().unwrap_or_default(), n))
-        .collect();
+    let nodes_map: HashMap<String, Node> = if p.known_at.is_some() || p.as_of.is_some() {
+        let mut map = HashMap::new();
+        for id in &hit_ids {
+            if let Ok(Some(n)) = c
+                .get_node_at(id, p.as_of.as_deref(), p.known_at.as_deref())
+                .await
+            {
+                map.insert(id.clone(), n);
+            }
+        }
+        map
+    } else {
+        c.store()
+            .nodes_by_ids(ns, &hit_ids)
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|n| (n.id.clone().unwrap_or_default(), n))
+            .collect()
+    };
 
     let mentions_map = mentions_for_nodes(c, &hit_ids).await;
     let node_usage_map = c.store().node_usage_stats(ns, &hit_ids).await;
@@ -1436,6 +1463,8 @@ struct RememberEdge {
     valid_until: Option<String>,
     #[serde(default)]
     layer: Option<String>,
+    #[serde(default)]
+    props: Option<Value>,
     dst: String,
 }
 
@@ -1545,6 +1574,7 @@ async fn tool_remember(
             valid_from: e.valid_from,
             valid_until: e.valid_until,
             layer: e.layer,
+            props: e.props,
             dst: e.dst,
         })
         .collect();
@@ -1592,6 +1622,7 @@ struct CheckClaimArgs {
     hops: u8,
     margin: Option<f32>,
     as_of: Option<String>,
+    known_at: Option<String>,
     layers: Option<Vec<String>>,
 }
 
@@ -1603,10 +1634,13 @@ async fn tool_check_claim(c: &Epistia, args: Value) -> Result<Value, String> {
     epistia::reason::atomic_guard(&p.claim).map_err(|e| e.to_string())?;
 
     let recall_opts = if c.embedder().is_some() {
-        RecallOpts::hybrid(10).layers_opt(p.layers.clone())
+        RecallOpts::hybrid(10)
     } else {
-        RecallOpts::text_only(10).layers_opt(p.layers.clone())
-    };
+        RecallOpts::text_only(10)
+    }
+    .layers_opt(p.layers.clone())
+    .as_of_opt(p.as_of.clone())
+    .known_at_opt(p.known_at.clone());
     let hits = c.recall(&p.claim, recall_opts).await.map_err(|e| e.to_string())?;
     let mut exact = c
         .find_exact_label_matches(&p.claim, 4)
@@ -1646,6 +1680,7 @@ async fn tool_check_claim(c: &Epistia, args: Value) -> Result<Value, String> {
                     .hops(2)
                     .bidirectional(true)
                     .as_of_opt(p.as_of.clone())
+                    .known_at_opt(p.known_at.clone())
                     .layers_opt(p.layers.clone()),
             )
             .await
@@ -1990,6 +2025,7 @@ struct ReasonArgs {
     #[serde(default = "default_min_probability")]
     min_probability: f32,
     as_of: Option<String>,
+    known_at: Option<String>,
     layers: Option<Vec<String>>,
 }
 fn default_funnel() -> usize { 25 }
@@ -2005,6 +2041,7 @@ async fn tool_reason(c: &Epistia, args: Value) -> Result<Value, String> {
     let opts = ReasonOpts {
         margin,
         as_of: p.as_of.clone(),
+        known_at: p.known_at.clone(),
         layers: p.layers.clone(),
         ..Default::default()
     };
@@ -2295,10 +2332,11 @@ async fn tool_explain_uncertainty(
                 .as_deref()
                 .and_then(|s| serde_json::from_str(s).ok());
             if e.status == "proposed" && e.judge_p.is_none() {
-                reasons.push(format!("Edge {eid} is still proposed and has never been judged by Kev."));
-            } else if e.status == "proposed" {
+                reasons.push(format!("Edge {eid} is still proposed and has never been judged."));
+            } else if matches!(e.status.as_str(), "tentative" | "proposed") {
                 reasons.push(format!(
-                    "Edge {eid} stayed proposed because judge_p={:.3} (margin {:.3}) fell below the decision gate.",
+                    "Edge {eid} is `{}` because judge_p={:.3} (margin {:.3}) fell below the decision gate.",
+                    e.status,
                     e.judge_p.unwrap_or(0.5),
                     margin.unwrap_or(0.0)
                 ));
@@ -2360,7 +2398,7 @@ async fn tool_explain_uncertainty(
                         e.judge_p.unwrap_or(0.5),
                     ));
                 }
-            } else if corroborations.len() == 1 && e.status == "proposed" {
+            } else if corroborations.len() == 1 && matches!(e.status.as_str(), "tentative" | "proposed") {
                 reasons.push(format!(
                     "Edge {eid} currently has evidence from only 1 source (band={certainty}); corroboration from an independent source can promote it automatically."
                 ));
@@ -2393,14 +2431,18 @@ async fn tool_explain_uncertainty(
         if let Some(n) = c.store().get_node(ns, nid).await.map_err(|er| er.to_string())? {
             let (ctx_edges, _) = bidirectional_context(c, ns, std::slice::from_ref(nid), 1, true, true, None, None, false).await;
             let proposed_cnt = ctx_edges.iter().filter(|e| e["status"] == "proposed").count();
+            let tentative_cnt = ctx_edges.iter().filter(|e| e["status"] == "tentative").count();
             let superseded_cnt = ctx_edges.iter().filter(|e| e["status"] == "superseded").count();
             for e in &ctx_edges {
                 if let Some(eid) = e["id"].as_str() {
                     related_edge_ids.push(eid.to_string());
                 }
             }
+            if tentative_cnt > 0 {
+                reasons.push(format!("Node '{}' has {tentative_cnt} tentative (below-margin) connected edge(s).", n.label));
+            }
             if proposed_cnt > 0 {
-                reasons.push(format!("Node '{}' has {proposed_cnt} unconfirmed (proposed) connected edge(s).", n.label));
+                reasons.push(format!("Node '{}' has {proposed_cnt} unjudged (proposed) connected edge(s).", n.label));
             }
             if superseded_cnt > 0 {
                 reasons.push(format!("Node '{}' has {superseded_cnt} superseded historical edge(s).", n.label));
@@ -2409,7 +2451,9 @@ async fn tool_explain_uncertainty(
             let usage = nu.get(nid);
             node_info = json!({
                 "id": n.id, "label": n.label, "kind": n.kind, "body": n.body,
-                "connected_edges": ctx_edges.len(), "proposed_edges": proposed_cnt,
+                "connected_edges": ctx_edges.len(),
+                "tentative_edges": tentative_cnt,
+                "proposed_edges": proposed_cnt,
                 "superseded_edges": superseded_cnt,
                 "created_at": usage.map(|u| u.created_at.as_str()),
                 "age_days": usage.map(|u| round2(u.age_days)),
@@ -2514,6 +2558,8 @@ struct ResolveArgs {
     edge_id: Option<String>,
     node_id: Option<String>,
     node_label: Option<String>,
+    alias_id: Option<String>,
+    canonical_id: Option<String>,
     label: Option<String>,
     body: Option<String>,
     kind: Option<String>,
@@ -2725,8 +2771,40 @@ async fn tool_resolve(c: &Epistia, args: Value) -> Result<Value, String> {
                 kind: new_kind.clone(),
                 slug: epistia::SlugPatch::Keep,
                 props: props_patch,
+                ..Default::default()
+            };
+            let before_bundle = if let Ok(app) = c.app() {
+                app.capture_graph_bundle(std::slice::from_ref(&nid), &[])
+                    .await
+                    .ok()
+            } else {
+                None
             };
             c.update_node(&nid, update).await.map_err(|e| e.to_string())?;
+            if let (Ok(app), Some(before)) = (c.app(), before_bundle) {
+                if let Ok(after) = app
+                    .capture_graph_bundle(std::slice::from_ref(&nid), &[])
+                    .await
+                {
+                    let _ = app
+                        .record_audit_event(epistia::app::NewAuditEvent {
+                            scope: "resolve".into(),
+                            actor: "mcp".into(),
+                            origin: "mcp".into(),
+                            action: "update_node".into(),
+                            summary: reason
+                                .map(|r| format!("update_node {nid}: {r}"))
+                                .unwrap_or_else(|| format!("update_node {nid}")),
+                            target_ids: vec![nid.clone()],
+                            meta_json: json!({ "node_id": nid }),
+                            before,
+                            after,
+                            undoable: true,
+                            linked_event_id: None,
+                        })
+                        .await;
+                }
+            }
             let updated_node = c.store().get_node(ns, &nid).await.map_err(|e| e.to_string())?;
             let final_label = new_label.unwrap_or_else(|| existing.label.clone());
             let final_body = new_body.unwrap_or_else(|| existing.body.clone());
@@ -2763,8 +2841,183 @@ async fn tool_resolve(c: &Epistia, args: Value) -> Result<Value, String> {
                 "reason": reason,
             }))
         }
+        "update_edge" => {
+            let eid = p
+                .edge_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or("update_edge requires edge_id")?;
+            if p.props.is_some() && p.merge_props.is_some() {
+                return Err("update_edge accepts either props or merge_props, not both".into());
+            }
+            if p.clear_props && (p.props.is_some() || p.merge_props.is_some()) {
+                return Err("update_edge cannot combine clear_props with props or merge_props".into());
+            }
+            let props_patch = if p.clear_props {
+                Some(epistia::PropsPatch::Replace(None))
+            } else if let Some(mp) = p.merge_props {
+                epistia::validate_props_object(&mp).map_err(|e| e.to_string())?;
+                Some(epistia::PropsPatch::Merge(mp))
+            } else if let Some(rp) = p.props {
+                epistia::validate_props_object(&rp).map_err(|e| e.to_string())?;
+                Some(epistia::PropsPatch::Replace(Some(rp)))
+            } else {
+                None
+            };
+            if props_patch.is_none() {
+                return Err("update_edge requires one of props, merge_props, or clear_props".into());
+            }
+            let before_bundle = if let Ok(app) = c.app() {
+                app.capture_graph_bundle(&[], &[eid.to_string()]).await.ok()
+            } else {
+                None
+            };
+            let ok = c
+                .update_edge(
+                    eid,
+                    &epistia::EdgeUpdate {
+                        props: props_patch,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            if !ok {
+                return Err(format!("edge {eid} not found in namespace {ns}"));
+            }
+            if let (Ok(app), Some(before)) = (c.app(), before_bundle) {
+                if let Ok(after) = app.capture_graph_bundle(&[], &[eid.to_string()]).await {
+                    let _ = app
+                        .record_audit_event(epistia::app::NewAuditEvent {
+                            scope: "resolve".into(),
+                            actor: "mcp".into(),
+                            origin: "mcp".into(),
+                            action: "update_edge".into(),
+                            summary: reason
+                                .map(|r| format!("update_edge {eid}: {r}"))
+                                .unwrap_or_else(|| format!("update_edge {eid}")),
+                            target_ids: vec![eid.to_string()],
+                            meta_json: json!({ "edge_id": eid }),
+                            before,
+                            after,
+                            undoable: true,
+                            linked_event_id: None,
+                        })
+                        .await;
+                }
+            }
+            let updated = c
+                .store()
+                .get_edge(ns, eid)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "namespace": ns,
+                "action": "update_edge",
+                "edge_id": eid,
+                "props": updated.and_then(|e| e.props),
+                "reason": reason,
+            }))
+        }
+        "alias_node" => {
+            let aid = p
+                .alias_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or("alias_node requires alias_id")?;
+            let cid = p
+                .canonical_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or("alias_node requires canonical_id")?;
+            let target_ids = vec![aid.to_string(), cid.to_string()];
+            let before_bundle = if let Ok(app) = c.app() {
+                app.capture_graph_bundle(&target_ids, &[]).await.ok()
+            } else {
+                None
+            };
+            c.alias_node(aid, cid, None, None, None)
+                .await
+                .map_err(|e| e.to_string())?;
+            if let (Ok(app), Some(before)) = (c.app(), before_bundle) {
+                if let Ok(after) = app.capture_graph_bundle(&target_ids, &[]).await {
+                    let _ = app
+                        .record_audit_event(epistia::app::NewAuditEvent {
+                            scope: "resolve".into(),
+                            actor: "mcp".into(),
+                            origin: "mcp".into(),
+                            action: "alias_node".into(),
+                            summary: reason
+                                .map(|r| format!("alias_node {aid} -> {cid}: {r}"))
+                                .unwrap_or_else(|| format!("alias_node {aid} -> {cid}")),
+                            target_ids,
+                            meta_json: json!({ "alias_id": aid, "canonical_id": cid }),
+                            before,
+                            after,
+                            undoable: true,
+                            linked_event_id: None,
+                        })
+                        .await;
+                }
+            }
+            Ok(json!({
+                "namespace": ns,
+                "action": "alias_node",
+                "alias_id": aid,
+                "canonical_id": cid,
+                "reason": reason,
+            }))
+        }
+        "unalias_node" => {
+            let aid = p
+                .alias_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or("unalias_node requires alias_id")?;
+            let target_ids = vec![aid.to_string()];
+            let before_bundle = if let Ok(app) = c.app() {
+                app.capture_graph_bundle(&target_ids, &[]).await.ok()
+            } else {
+                None
+            };
+            let removed = c.unalias_node(aid).await.map_err(|e| e.to_string())?;
+            if removed {
+                if let (Ok(app), Some(before)) = (c.app(), before_bundle) {
+                    if let Ok(after) = app.capture_graph_bundle(&target_ids, &[]).await {
+                        let _ = app
+                            .record_audit_event(epistia::app::NewAuditEvent {
+                                scope: "resolve".into(),
+                                actor: "mcp".into(),
+                                origin: "mcp".into(),
+                                action: "unalias_node".into(),
+                                summary: reason
+                                    .map(|r| format!("unalias_node {aid}: {r}"))
+                                    .unwrap_or_else(|| format!("unalias_node {aid}")),
+                                target_ids,
+                                meta_json: json!({ "alias_id": aid }),
+                                before,
+                                after,
+                                undoable: true,
+                                linked_event_id: None,
+                            })
+                            .await;
+                    }
+                }
+            }
+            Ok(json!({
+                "namespace": ns,
+                "action": "unalias_node",
+                "alias_id": aid,
+                "removed": removed,
+                "reason": reason,
+            }))
+        }
         other => Err(format!(
-            "unknown action '{other}'; expected resolve_contradiction | supersede | confirm_edge | reject_edge | update_node"
+            "unknown action '{other}'; expected resolve_contradiction | supersede | confirm_edge | reject_edge | update_node | update_edge | alias_node | unalias_node"
         )),
     }
 }
@@ -2896,8 +3149,11 @@ async fn bidirectional_context(
     } else {
         c.default_min_tentative_p()
     };
-    if include_proposed || min_tentative_p.is_some() {
+    if include_proposed {
+        statuses.push(EdgeStatus::Tentative);
         statuses.push(EdgeStatus::Proposed);
+    } else if min_tentative_p.is_some() {
+        statuses.push(EdgeStatus::Tentative);
     }
     if include_superseded || is_point_in_time {
         statuses.push(EdgeStatus::Superseded);
@@ -2941,10 +3197,10 @@ async fn bidirectional_context(
                     return false;
                 }
             }
-            if e.status != "proposed" || include_proposed {
+            if (e.status != "proposed" && e.status != "tentative") || include_proposed {
                 true
-            } else if let Some(tp) = min_tentative_p {
-                e.judge_p.is_some_and(|p| p + 1e-6 >= tp as f64)
+            } else if e.status == "tentative" {
+                min_tentative_p.is_some_and(|tp| e.judge_p.is_some_and(|p| p + 1e-6 >= tp as f64))
             } else {
                 false
             }

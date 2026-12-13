@@ -125,6 +125,7 @@ pub(crate) fn parse_xml_to_version(
                     section: Some(xpath),
                     quote: None,
                     note: Some(format!("idref={ref_id}")),
+                    props: Some(json!({"idref": ref_id})),
                 });
             }
         }
@@ -296,6 +297,7 @@ fn walk_xml_children(
             section: Some(xpath.clone()),
             quote: None,
             note: None,
+            props: None,
         });
 
         // Recurse unless this node absorbed its short leaf fields or is a narrative article leaf

@@ -34,6 +34,7 @@ pub struct AskRequest {
     pub node_kind: Option<String>,
     pub margin: Option<f32>,
     pub as_of: Option<String>,
+    pub known_at: Option<String>,
     pub layers: Option<Vec<String>>,
     #[serde(default)]
     pub narrate: bool,
@@ -170,6 +171,12 @@ pub async fn run_ask(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from);
+    let known_at = req
+        .known_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
     let layers: Option<Vec<String>> = req
         .layers
         .map(|ls| {
@@ -183,6 +190,7 @@ pub async fn run_ask(
     let surface = req.surface_unmaterialized || req.auto_materialize;
     let exec_opts = ExecuteOpts {
         margin: req.margin,
+        known_at: known_at.clone(),
         include_source_spans: req.include_source_spans,
         max_spans_per_item: None,
         include_node_props: req.include_node_props,

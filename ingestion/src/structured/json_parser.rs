@@ -329,6 +329,7 @@ fn emit_json_section(
         section: Some(json_path.to_string()),
         quote: None,
         note: None,
+        props: None,
     });
 
     walk_json_children(

@@ -5,6 +5,9 @@
 //! recursive term (SQLite allows only one), with inverse flips precomputed in
 //! the `edge_traversable` view rather than expressed in the walk.
 
+use crate::error::{Error, Result};
+use crate::model::{validate_prop_path, PropFilter};
+
 #[derive(Debug, Clone)]
 pub struct ExpandOpts {
     pub seeds: Vec<String>,
@@ -19,12 +22,11 @@ pub struct ExpandOpts {
     /// without altering the stored edge orientation in `SubgraphEdge`.
     pub bidirectional: bool,
     /// Default false: `confirmed` only (plus `tentative` edges when `min_tentative_p`
-    /// is set). True admits ALL `proposed` edges regardless of `judge_p`;
+    /// is set). True admits ALL `proposed` and `tentative` edges regardless of `judge_p`;
     /// `rejected` edges are never traversed.
     pub include_proposed: bool,
-    /// Optional lower bound on `judge_p` for `proposed` edges to participate as
-    /// `tentative` (e.g. `Some(0.50)`). Ignored when `include_proposed` is `true`
-    /// or `strict_confirmed` is `true`.
+    /// Optional lower bound on `judge_p` for `tentative` edges (e.g. `Some(0.50)`).
+    /// Ignored when `include_proposed` is `true` or `strict_confirmed` is `true`.
     pub min_tentative_p: Option<f32>,
     /// Explicitly restrict traversal to `confirmed` (or point-in-time `superseded`)
     /// edges only, overriding the database's default `include_tentative` policy.
@@ -34,11 +36,17 @@ pub struct ExpandOpts {
     /// When `None` (default), traverses active `confirmed` edges valid at `now`
     /// (unless `include_expired = true`).
     pub as_of: Option<String>,
+    /// Optional transaction/system-time ISO-8601 timestamp (`known_at`, Schema v10).
+    /// When `Some`, reconstructs the graph state known at `known_at` (`created_at <= known_at`,
+    /// `edge_history` & `node_version`, and alias links created `<= known_at`).
+    pub known_at: Option<String>,
     /// When `true` (and `as_of` is `None`), disables validity-interval filtering so
     /// expired/future edges are also returned.
     pub include_expired: bool,
     /// Optional overlay layer filter (`None` = all layers in namespace).
     pub layers: Option<Vec<String>>,
+    /// Optional parameterized `edge.props` predicates applied during walk & edge collection (Schema v10).
+    pub edge_props: Vec<PropFilter>,
 }
 
 impl ExpandOpts {
@@ -53,8 +61,10 @@ impl ExpandOpts {
             min_tentative_p: None,
             strict_confirmed: false,
             as_of: None,
+            known_at: None,
             include_expired: false,
             layers: None,
+            edge_props: Vec::new(),
         }
     }
 
@@ -109,6 +119,16 @@ impl ExpandOpts {
         self
     }
 
+    pub fn known_at(mut self, ts: impl Into<String>) -> Self {
+        self.known_at = Some(ts.into());
+        self
+    }
+
+    pub fn known_at_opt(mut self, ts: Option<String>) -> Self {
+        self.known_at = ts;
+        self
+    }
+
     pub fn include_expired(mut self, yes: bool) -> Self {
         self.include_expired = yes;
         self
@@ -121,6 +141,16 @@ impl ExpandOpts {
 
     pub fn layers_opt(mut self, layers: Option<Vec<String>>) -> Self {
         self.layers = layers;
+        self
+    }
+
+    pub fn edge_prop(mut self, pred: PropFilter) -> Self {
+        self.edge_props.push(pred);
+        self
+    }
+
+    pub fn edge_props(mut self, preds: Vec<PropFilter>) -> Self {
+        self.edge_props = preds;
         self
     }
 }
@@ -150,11 +180,12 @@ pub struct SubgraphEdge {
     pub valid_from: Option<String>,
     pub valid_until: Option<String>,
     pub layer: String,
+    pub props: Option<serde_json::Value>,
 }
 
 impl SubgraphEdge {
     pub fn is_tentative(&self) -> bool {
-        self.status == "proposed"
+        self.status == "tentative"
     }
 
     pub fn certainty(&self, min_tentative_p: f32) -> &'static str {
@@ -215,18 +246,18 @@ pub(crate) fn status_filter_sql(
 ) -> String {
     if include_proposed {
         if is_point_in_time {
-            format!("{alias}.status IN ('confirmed', 'proposed', 'superseded')")
+            format!("{alias}.status IN ('confirmed', 'tentative', 'proposed', 'superseded')")
         } else {
-            format!("{alias}.status IN ('confirmed', 'proposed')")
+            format!("{alias}.status IN ('confirmed', 'tentative', 'proposed')")
         }
     } else if let Some(mp) = min_tentative_param {
         if is_point_in_time {
             format!(
-                "({alias}.status IN ('confirmed', 'superseded') OR ({alias}.status = 'proposed' AND {alias}.judge_p >= ?{mp}))"
+                "({alias}.status IN ('confirmed', 'superseded') OR ({alias}.status = 'tentative' AND {alias}.judge_p >= ?{mp}))"
             )
         } else {
             format!(
-                "({alias}.status = 'confirmed' OR ({alias}.status = 'proposed' AND {alias}.judge_p >= ?{mp}))"
+                "({alias}.status = 'confirmed' OR ({alias}.status = 'tentative' AND {alias}.judge_p >= ?{mp}))"
             )
         }
     } else if is_point_in_time {
@@ -236,12 +267,189 @@ pub(crate) fn status_filter_sql(
     }
 }
 
+/// Build parameterized SQLite `json_extract` clauses for `PropFilter` predicates
+/// against any JSON column expression (e.g. `"props"`, `"t.props"`, `"e.props"`).
+/// Returns `(sql_clauses_joined_with_leading_AND_or_empty, bound_json_values)`.
+pub(crate) fn sqlite_prop_filters_sql(
+    col: &str,
+    preds: &[PropFilter],
+    next_param: &mut usize,
+) -> Result<(String, Vec<serde_json::Value>)> {
+    if preds.is_empty() {
+        return Ok((String::new(), Vec::new()));
+    }
+    let mut clauses: Vec<String> = Vec::with_capacity(preds.len());
+    let mut binds: Vec<serde_json::Value> = Vec::new();
+    let push = |next_param: &mut usize, binds: &mut Vec<serde_json::Value>, v: serde_json::Value| -> String {
+        let idx = *next_param;
+        *next_param += 1;
+        binds.push(v);
+        format!("?{idx}")
+    };
+    let check_scalar = |v: &serde_json::Value| -> Result<()> {
+        if v.is_array() || v.is_object() {
+            return Err(Error::Other(
+                "PropFilter scalar predicate requires string, number, boolean, or null".into(),
+            ));
+        }
+        Ok(())
+    };
+    for pred in preds {
+        match pred {
+            PropFilter::Eq(path, val) => {
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                if val.is_null() {
+                    clauses.push(format!("json_extract({col}, {pp}) IS NULL"));
+                } else {
+                    check_scalar(val)?;
+                    let vp = push(next_param, &mut binds, val.clone());
+                    clauses.push(format!("json_extract({col}, {pp}) = {vp}"));
+                }
+            }
+            PropFilter::Ne(path, val) => {
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                if val.is_null() {
+                    clauses.push(format!("json_extract({col}, {pp}) IS NOT NULL"));
+                } else {
+                    check_scalar(val)?;
+                    let vp = push(next_param, &mut binds, val.clone());
+                    clauses.push(format!(
+                        "(json_extract({col}, {pp}) IS NULL OR json_extract({col}, {pp}) <> {vp})"
+                    ));
+                }
+            }
+            PropFilter::In(path, vals) => {
+                let jp = validate_prop_path(path)?;
+                if vals.is_empty() {
+                    clauses.push("1 = 0".to_string());
+                } else {
+                    let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                    let has_null = vals.iter().any(|v| v.is_null());
+                    let mut phs = Vec::new();
+                    for v in vals.iter().filter(|v| !v.is_null()) {
+                        check_scalar(v)?;
+                        phs.push(push(next_param, &mut binds, v.clone()));
+                    }
+                    match (has_null, phs.is_empty()) {
+                        (true, true) => clauses.push(format!("json_extract({col}, {pp}) IS NULL")),
+                        (true, false) => clauses.push(format!(
+                            "(json_extract({col}, {pp}) IS NULL OR json_extract({col}, {pp}) IN ({}))",
+                            phs.join(", ")
+                        )),
+                        (false, false) => clauses.push(format!(
+                            "json_extract({col}, {pp}) IN ({})",
+                            phs.join(", ")
+                        )),
+                        (false, true) => clauses.push("1 = 0".to_string()),
+                    }
+                }
+            }
+            PropFilter::NotIn(path, vals) => {
+                let jp = validate_prop_path(path)?;
+                if vals.is_empty() {
+                    continue;
+                }
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let has_null = vals.iter().any(|v| v.is_null());
+                let mut phs = Vec::new();
+                for v in vals.iter().filter(|v| !v.is_null()) {
+                    check_scalar(v)?;
+                    phs.push(push(next_param, &mut binds, v.clone()));
+                }
+                match (has_null, phs.is_empty()) {
+                    (true, true) => clauses.push(format!("json_extract({col}, {pp}) IS NOT NULL")),
+                    (true, false) => clauses.push(format!(
+                        "(json_extract({col}, {pp}) IS NOT NULL AND json_extract({col}, {pp}) NOT IN ({}))",
+                        phs.join(", ")
+                    )),
+                    (false, false) => clauses.push(format!(
+                        "(json_extract({col}, {pp}) IS NULL OR json_extract({col}, {pp}) NOT IN ({}))",
+                        phs.join(", ")
+                    )),
+                    (false, true) => {}
+                }
+            }
+            PropFilter::Gte(path, val) => {
+                check_scalar(val)?;
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let vp = push(next_param, &mut binds, val.clone());
+                clauses.push(format!("json_extract({col}, {pp}) >= {vp}"));
+            }
+            PropFilter::Lte(path, val) => {
+                check_scalar(val)?;
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let vp = push(next_param, &mut binds, val.clone());
+                clauses.push(format!("json_extract({col}, {pp}) <= {vp}"));
+            }
+            PropFilter::Gt(path, val) => {
+                check_scalar(val)?;
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let vp = push(next_param, &mut binds, val.clone());
+                clauses.push(format!("json_extract({col}, {pp}) > {vp}"));
+            }
+            PropFilter::Lt(path, val) => {
+                check_scalar(val)?;
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let vp = push(next_param, &mut binds, val.clone());
+                clauses.push(format!("json_extract({col}, {pp}) < {vp}"));
+            }
+            PropFilter::Exists(path) => {
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                clauses.push(format!("json_type({col}, {pp}) IS NOT NULL"));
+            }
+            PropFilter::MissingOrEq(path, val) => {
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                if val.is_null() {
+                    clauses.push(format!("json_extract({col}, {pp}) IS NULL"));
+                } else {
+                    check_scalar(val)?;
+                    let vp = push(next_param, &mut binds, val.clone());
+                    clauses.push(format!(
+                        "(json_extract({col}, {pp}) IS NULL OR json_extract({col}, {pp}) = {vp})"
+                    ));
+                }
+            }
+            PropFilter::MissingOrLte(path, val) => {
+                check_scalar(val)?;
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let vp = push(next_param, &mut binds, val.clone());
+                clauses.push(format!(
+                    "(json_extract({col}, {pp}) IS NULL OR json_extract({col}, {pp}) <= {vp})"
+                ));
+            }
+            PropFilter::MissingOrGt(path, val) => {
+                check_scalar(val)?;
+                let jp = validate_prop_path(path)?;
+                let pp = push(next_param, &mut binds, serde_json::Value::String(jp));
+                let vp = push(next_param, &mut binds, val.clone());
+                clauses.push(format!(
+                    "(json_extract({col}, {pp}) IS NULL OR json_extract({col}, {pp}) > {vp})"
+                ));
+            }
+        }
+    }
+    if clauses.is_empty() {
+        Ok((String::new(), binds))
+    } else {
+        Ok((format!(" AND {}", clauses.join(" AND ")), binds))
+    }
+}
+
 /// Build the verified walk query for the given options. Seeds, `via`, hops,
-/// timestamp, and optional `min_tentative_p` become bound parameters, never
-/// interpolated text. ?1 is the namespace.
+/// timestamp, optional `min_tentative_p`, layers, and `edge_props` become bound
+/// parameters, never interpolated text. ?1 is the namespace.
 ///
-/// Returns `(sql, last_param, has_ts, has_min_tentative_p)`.
-pub(crate) fn walk_sql(opts: &ExpandOpts) -> (String, usize, bool, bool) {
+/// Returns `(sql, last_param, has_ts, has_min_tentative_p, edge_prop_binds)`.
+pub(crate) fn walk_sql(opts: &ExpandOpts) -> Result<(String, usize, bool, bool, Vec<serde_json::Value>)> {
     let n_seeds = opts.seeds.len();
     let seed_ph = placeholders_from(n_seeds, 2);
     let (table, from_col, to_col) = if opts.follow_inverses {
@@ -262,14 +470,22 @@ pub(crate) fn walk_sql(opts: &ExpandOpts) -> (String, usize, bool, bool) {
     let hops_param = param;
     param += 1;
     let has_ts = is_point_in_time || !opts.include_expired;
-    let ts_clause = if has_ts {
+    let (ts_clause, seed_ts_clause, tn_ts_clause) = if has_ts {
         let ts_param = param;
         param += 1;
-        format!(
-            " AND (t.valid_from IS NULL OR t.valid_from <= ?{ts_param}) AND (t.valid_until IS NULL OR t.valid_until > ?{ts_param})"
+        (
+            format!(
+                " AND (t.valid_from IS NULL OR t.valid_from <= ?{ts_param}) AND (t.valid_until IS NULL OR t.valid_until > ?{ts_param})"
+            ),
+            format!(
+                " AND (valid_from IS NULL OR valid_from <= ?{ts_param}) AND (valid_until IS NULL OR valid_until > ?{ts_param})"
+            ),
+            format!(
+                " AND (tn.valid_from IS NULL OR tn.valid_from <= ?{ts_param}) AND (tn.valid_until IS NULL OR tn.valid_until > ?{ts_param})"
+            ),
         )
     } else {
-        String::new()
+        (String::new(), String::new(), String::new())
     };
     let effective_min_p = if opts.include_proposed || opts.strict_confirmed {
         None
@@ -292,42 +508,44 @@ pub(crate) fn walk_sql(opts: &ExpandOpts) -> (String, usize, bool, bool) {
                 (
                     format!(" AND layer IN ({ph})"),
                     format!(" AND t.layer IN ({ph})"),
-                    format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL AND tn.layer IN ({ph}))"),
-                    format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL AND tn.layer IN ({ph}))"),
+                    format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
+                    format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
                 )
             }
             _ => (
                 String::new(),
                 String::new(),
-                " AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL)".to_string(),
-                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL)"),
+                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL{tn_ts_clause})"),
+                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL{tn_ts_clause})"),
             ),
         };
+    let (edge_props_clause, edge_prop_binds) =
+        sqlite_prop_filters_sql("t.props", &opts.edge_props, &mut param)?;
     let status = status_filter_sql("t", is_point_in_time, opts.include_proposed, min_p_param);
     let sql = if opts.bidirectional {
         format!(
             "WITH RECURSIVE walk(id, depth) AS (
-               SELECT id, 0 FROM node WHERE namespace = ?1 AND deleted_at IS NULL AND id IN ({seed_ph}){seed_layer_clause}
+               SELECT id, 0 FROM node WHERE namespace = ?1 AND deleted_at IS NULL{seed_ts_clause} AND id IN ({seed_ph}){seed_layer_clause}
                UNION
                SELECT CASE WHEN t.src = w.id THEN t.dst ELSE t.src END, w.depth + 1
                FROM walk w JOIN edge_resolved t ON (t.src = w.id OR t.dst = w.id)
-               WHERE w.depth < ?{hops_param} AND {status}{via_clause}{ts_clause}{edge_layer_clause}{target_layer_clause_bi}
+               WHERE w.depth < ?{hops_param} AND {status}{via_clause}{ts_clause}{edge_layer_clause}{edge_props_clause}{target_layer_clause_bi}
              )
              SELECT id, MIN(depth) AS depth FROM walk GROUP BY id ORDER BY depth, id"
         )
     } else {
         format!(
             "WITH RECURSIVE walk(id, depth) AS (
-               SELECT id, 0 FROM node WHERE namespace = ?1 AND deleted_at IS NULL AND id IN ({seed_ph}){seed_layer_clause}
+               SELECT id, 0 FROM node WHERE namespace = ?1 AND deleted_at IS NULL{seed_ts_clause} AND id IN ({seed_ph}){seed_layer_clause}
                UNION
                SELECT t.{to_col}, w.depth + 1
                FROM walk w JOIN {table} t ON t.{from_col} = w.id
-               WHERE w.depth < ?{hops_param} AND {status}{via_clause}{ts_clause}{edge_layer_clause}{target_layer_clause_dir}
+               WHERE w.depth < ?{hops_param} AND {status}{via_clause}{ts_clause}{edge_layer_clause}{edge_props_clause}{target_layer_clause_dir}
              )
              SELECT id, MIN(depth) AS depth FROM walk GROUP BY id ORDER BY depth, id"
         )
     };
-    (sql, param - 1, has_ts, has_min_p)
+    Ok((sql, param - 1, has_ts, has_min_p, edge_prop_binds))
 }
 
 pub(crate) fn placeholders_from(n: usize, start: usize) -> String {
@@ -335,7 +553,7 @@ pub(crate) fn placeholders_from(n: usize, start: usize) -> String {
 }
 
 /// Collect the edges inside a reached node set respecting bi-temporal validity,
-/// optional `min_tentative_p` threshold, and optional `layers` filter.
+/// optional `min_tentative_p` threshold, optional `layers`, and optional `edge_props`.
 pub(crate) fn edges_sql(
     n_ids: usize,
     is_point_in_time: bool,
@@ -343,7 +561,8 @@ pub(crate) fn edges_sql(
     has_ts: bool,
     has_min_tentative_p: bool,
     n_layers: usize,
-) -> String {
+    edge_props: &[PropFilter],
+) -> Result<(String, Vec<serde_json::Value>)> {
     let ph = placeholders_from(n_ids, 1);
     let mut param = n_ids + 1;
     let ts_clause = if has_ts {
@@ -364,22 +583,29 @@ pub(crate) fn edges_sql(
     };
     let layer_clause = if n_layers > 0 {
         let lph = placeholders_from(n_layers, param);
+        param += n_layers;
         format!(" AND e.layer IN ({lph})")
     } else {
         String::new()
     };
+    let (edge_props_clause, edge_prop_binds) =
+        sqlite_prop_filters_sql("e.props", edge_props, &mut param)?;
     let status = status_filter_sql("e", is_point_in_time, include_proposed, min_p_param);
-    format!(
-        "SELECT e.id, e.src, e.dst, COALESCE(a.canonical_id, e.rel_id) AS rel_id,
-                e.weight, e.judge_p, e.status,
-                (julianday('now') - julianday(e.created_at)) AS age_days,
-                e.valid_from, e.valid_until,
-                (SELECT COUNT(DISTINCT ev.source_id) FROM edge_evidence ev WHERE ev.edge_id = e.id) AS source_count,
-                e.layer
-         FROM edge e
-         LEFT JOIN relation_alias a ON a.alias_id = e.rel_id
-         WHERE e.src IN ({ph}) AND e.dst IN ({ph}) AND {status}{ts_clause}{layer_clause}"
-    )
+    Ok((
+        format!(
+            "SELECT e.id, e.src, e.dst, e.rel_id,
+                    e.weight, e.judge_p, e.status,
+                    (julianday('now') - julianday(e.created_at)) AS age_days,
+                    e.valid_from, e.valid_until,
+                    (SELECT COUNT(DISTINCT ev.source_id) FROM edge_evidence ev WHERE ev.edge_id = e.id) AS source_count,
+                    e.layer, e.props
+             FROM edge_resolved e
+             WHERE e.src IN ({ph}) AND e.dst IN ({ph})
+               AND (e.src <> e.dst OR e.raw_src = e.raw_dst)
+               AND {status}{ts_clause}{layer_clause}{edge_props_clause}"
+        ),
+        edge_prop_binds,
+    ))
 }
 
 /// Options for HippoRAG-inspired Personalized PageRank (PPR) with Node Specificity
@@ -407,6 +633,8 @@ pub struct PprOpts {
     pub strict_confirmed: bool,
     /// Optional point-in-time ISO-8601 timestamp (`as_of`) for bi-temporal PPR traversal.
     pub as_of: Option<String>,
+    /// Optional transaction/system-time ISO-8601 timestamp (`known_at`, Schema v10).
+    pub known_at: Option<String>,
     /// Optional overlay layer filter (`None` = all layers in namespace).
     pub layers: Option<Vec<String>>,
 }
@@ -424,6 +652,7 @@ impl PprOpts {
             min_tentative_p: None,
             strict_confirmed: false,
             as_of: None,
+            known_at: None,
             layers: None,
         }
     }
@@ -481,6 +710,16 @@ impl PprOpts {
 
     pub fn as_of_opt(mut self, ts: Option<String>) -> Self {
         self.as_of = ts;
+        self
+    }
+
+    pub fn known_at(mut self, ts: impl Into<String>) -> Self {
+        self.known_at = Some(ts.into());
+        self
+    }
+
+    pub fn known_at_opt(mut self, ts: Option<String>) -> Self {
+        self.known_at = ts;
         self
     }
 
@@ -665,9 +904,10 @@ mod tests {
     #[test]
     fn walk_sql_shape() {
         let o = ExpandOpts::from(&["a", "b"]).hops(3).via(&["r1"]);
-        let (sql, last, has_ts, has_min_p) = walk_sql(&o);
+        let (sql, last, has_ts, has_min_p, binds) = walk_sql(&o).unwrap();
         assert!(has_ts);
         assert!(!has_min_p);
+        assert!(binds.is_empty());
         assert!(sql.contains("namespace = ?1"));
         assert!(sql.contains("IN (?2, ?3)"));
         assert!(sql.contains("edge_resolved"));
@@ -675,12 +915,17 @@ mod tests {
         assert!(sql.contains("t.rel_id IN (?4)"));
         assert!(sql.contains("t.valid_from <= ?6"));
         assert_eq!(last, 6);
-        let o2 = o.follow_inverses(true).min_tentative_p(Some(0.50));
-        let (sql2, last2, _, has_min_p2) = walk_sql(&o2);
+        let o2 = o
+            .follow_inverses(true)
+            .min_tentative_p(Some(0.50))
+            .edge_prop(PropFilter::Eq("dataset".into(), serde_json::json!("SciFact")));
+        let (sql2, last2, _, has_min_p2, binds2) = walk_sql(&o2).unwrap();
         assert!(has_min_p2);
-        assert_eq!(last2, 7);
+        assert_eq!(last2, 9);
+        assert_eq!(binds2.len(), 2);
         assert!(sql2.contains("edge_traversable"));
         assert!(sql2.contains("t.from_id = w.id"));
         assert!(sql2.contains("t.judge_p >= ?7"));
+        assert!(sql2.contains("json_extract(t.props, ?8) = ?9"));
     }
 }

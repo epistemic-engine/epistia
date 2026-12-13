@@ -11,12 +11,12 @@ use crate::graph::{
     run_ppr, Decay, ExpandOpts, PprHit, PprOpts, PprResult, Subgraph, SubgraphEdge, SubgraphNode,
 };
 use crate::model::{
-    normalize_layer_name, EntityConnectivity, Hit, HitSource, Node, RecallMode, RecallOpts,
-    RelationCount, SharedTargetGroup,
+    matches_prop_filters, normalize_layer_name, EntityConnectivity, Hit, HitSource, Node,
+    RecallMode, RecallOpts, RelationCount, SharedTargetGroup,
 };
 use crate::search::text::fts_query;
 use crate::search::RRF_K;
-use crate::temporal::{normalize_optional_timestamp, now_utc_iso};
+use crate::temporal::{is_valid_at, normalize_optional_timestamp, normalize_timestamp, now_utc_iso};
 
 use super::{normalize_label, parse_age_days, pg_err, PostgresStore};
 use crate::store::{CH_EDGE_TRAVERSAL, CH_RECALL, CH_TRAVERSAL};
@@ -82,6 +82,75 @@ impl PostgresStore {
         }
     }
 
+    async fn pg_bitemporal_filter_hits(
+        client: &tokio_postgres::Client,
+        namespace: &str,
+        raw_hits: Vec<Hit>,
+        opts: &RecallOpts,
+        as_of_norm: Option<&str>,
+        known_at_norm: Option<&str>,
+    ) -> Result<Vec<Hit>> {
+        let layers_opt = norm_layers_opt(opts.layers.as_deref());
+        let mut out: Vec<Hit> = Vec::with_capacity(opts.limit);
+        let mut seen: HashSet<String> = HashSet::new();
+        for h in raw_hits {
+            let cid: String = if let Some(t_tx) = known_at_norm {
+                client
+                    .query_opt(
+                        "SELECT canonical_id FROM node_alias WHERE alias_id = $1 AND created_at <= $2",
+                        &[&h.id, &t_tx],
+                    )
+                    .await
+                    .map_err(pg_err)?
+                    .map(|r| r.get(0))
+                    .unwrap_or_else(|| h.id.clone())
+            } else {
+                h.id.clone()
+            };
+            if !seen.insert(cid.clone()) {
+                continue;
+            }
+            let Some(node) = Self::pg_get_node_at_norm(
+                client,
+                namespace,
+                &cid,
+                as_of_norm,
+                known_at_norm,
+                false,
+            )
+            .await?
+            else {
+                continue;
+            };
+            if let Some(k) = &opts.kind {
+                if !node.kind.eq_ignore_ascii_case(k) {
+                    continue;
+                }
+            } else if matches!(node.kind.as_str(), "relation" | "label" | "summary") {
+                continue;
+            }
+            if let Some(ref ls) = layers_opt {
+                if !ls.iter().any(|l| l == &node.layer) {
+                    continue;
+                }
+            }
+            let rank = (out.len() + 1) as u32;
+            out.push(Hit {
+                id: cid,
+                label: node.label,
+                kind: node.kind,
+                rank,
+                rrf: h.rrf,
+                via: h.via,
+                p_relevant: None,
+            });
+            if out.len() >= opts.limit {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
     pub(crate) async fn pg_recall_text(
         &self,
         namespace: &str,
@@ -92,33 +161,70 @@ impl PostgresStore {
         if tsq.is_empty() {
             return Ok(Vec::new());
         }
+        let as_of_norm = normalize_optional_timestamp(opts.as_of.as_deref())?;
+        let known_at_norm = normalize_optional_timestamp(opts.known_at.as_deref())?;
+        let is_bitemporal = as_of_norm.is_some() || known_at_norm.is_some();
+
         let client = self.client().await?;
-        let lim = opts.limit.clamp(1, 500) as i64;
-        let kind_opt = opts.kind.as_deref();
+        let lim = if is_bitemporal {
+            (opts.limit.saturating_mul(5)).clamp(50, 500) as i64
+        } else {
+            opts.limit.clamp(1, 500) as i64
+        };
+        let kind_opt = if is_bitemporal { None } else { opts.kind.as_deref() };
         let layers_opt = norm_layers_opt(opts.layers.as_deref());
         if let Some(ref ls) = layers_opt {
             if ls.is_empty() {
                 return Ok(Vec::new());
             }
         }
+        let sql_layers = if is_bitemporal { None } else { layers_opt.clone() };
 
-        let rows = client
-            .query(
-                "WITH q AS (SELECT to_tsquery('simple', $1) AS tsq)
-                 SELECT n.id, n.label, n.kind,
-                        ROW_NUMBER() OVER (ORDER BY ts_rank_cd(n.search_tsv, q.tsq) DESC, n.id ASC) AS rk
-                 FROM node n, q
-                 WHERE n.namespace = $2
-                   AND n.deleted_at IS NULL
-                   AND n.search_tsv @@ q.tsq
-                   AND (($3::text IS NULL AND n.kind NOT IN ('relation', 'label', 'summary')) OR LOWER(n.kind) = LOWER($3))
-                   AND ($4::text[] IS NULL OR n.layer = ANY($4))
-                 ORDER BY rk ASC
-                 LIMIT $5",
-                &[&tsq, &namespace, &kind_opt, &layers_opt, &lim],
-            )
-            .await
-            .map_err(pg_err)?;
+        let rows = if known_at_norm.is_some() {
+            client
+                .query(
+                    "WITH q AS (SELECT to_tsquery('simple', $1) AS tsq)
+                     SELECT n.id, n.label, n.kind,
+                            ROW_NUMBER() OVER (ORDER BY ts_rank_cd(n.search_tsv, q.tsq) DESC, n.id ASC) AS rk
+                     FROM node n
+                     CROSS JOIN q
+                     WHERE n.namespace = $2 AND n.deleted_at IS NULL AND n.search_tsv @@ q.tsq
+                     ORDER BY rk ASC
+                     LIMIT $3",
+                    &[&tsq, &namespace, &lim],
+                )
+                .await
+                .map_err(pg_err)?
+        } else {
+            client
+                .query(
+                    "WITH q AS (SELECT to_tsquery('simple', $1) AS tsq),
+                          ranked AS (
+                            SELECT COALESCE(na.canonical_id, n.id) AS cid,
+                                   MAX(ts_rank_cd(n.search_tsv, q.tsq)) AS best_rank
+                            FROM node n
+                            LEFT JOIN node_alias na ON na.alias_id = n.id
+                            JOIN node cn ON cn.id = COALESCE(na.canonical_id, n.id)
+                            CROSS JOIN q
+                            WHERE n.namespace = $2
+                              AND n.deleted_at IS NULL
+                              AND cn.deleted_at IS NULL
+                              AND n.search_tsv @@ q.tsq
+                              AND (($3::text IS NULL AND cn.kind NOT IN ('relation', 'label', 'summary')) OR LOWER(cn.kind) = LOWER($3))
+                              AND ($4::text[] IS NULL OR cn.layer = ANY($4))
+                            GROUP BY cid
+                          )
+                     SELECT cn.id, cn.label, cn.kind,
+                            ROW_NUMBER() OVER (ORDER BY r.best_rank DESC, cn.id ASC) AS rk
+                     FROM ranked r
+                     JOIN node cn ON cn.id = r.cid
+                     ORDER BY rk ASC
+                     LIMIT $5",
+                    &[&tsq, &namespace, &kind_opt, &sql_layers, &lim],
+                )
+                .await
+                .map_err(pg_err)?
+        };
 
         let mut hits: Vec<Hit> = rows
             .into_iter()
@@ -136,6 +242,67 @@ impl PostgresStore {
                 }
             })
             .collect();
+
+        if is_bitemporal {
+            if let Some(t_tx) = known_at_norm.as_deref() {
+                let q_tokens: Vec<String> = query
+                    .split(|c: char| !c.is_alphanumeric())
+                    .map(|t| t.trim().to_ascii_lowercase())
+                    .filter(|t| t.len() >= 2)
+                    .collect();
+                if !q_tokens.is_empty() {
+                    let existing: HashSet<String> = hits.iter().map(|h| h.id.clone()).collect();
+                    let extra_rows = client
+                        .query(
+                            "SELECT id FROM node
+                             WHERE namespace = $1 AND created_at <= $2
+                               AND (deleted_at IS NOT NULL OR updated_at > $2)",
+                            &[&namespace, &t_tx],
+                        )
+                        .await
+                        .map_err(pg_err)?;
+                    for er in extra_rows {
+                        let eid: String = er.get(0);
+                        if existing.contains(&eid) {
+                            continue;
+                        }
+                        if let Some(node) = Self::pg_get_node_at_norm(
+                            &client,
+                            namespace,
+                            &eid,
+                            as_of_norm.as_deref(),
+                            Some(t_tx),
+                            false,
+                        )
+                        .await?
+                        {
+                            let hay = format!("{} {}", node.label, node.body).to_ascii_lowercase();
+                            if q_tokens.iter().any(|tok| hay.contains(tok)) {
+                                let rank = (hits.len() + 1) as u32;
+                                hits.push(Hit {
+                                    id: eid,
+                                    label: node.label,
+                                    kind: node.kind,
+                                    rank,
+                                    rrf: 1.0 / (RRF_K + rank as f32),
+                                    via: HitSource::Text,
+                                    p_relevant: None,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            hits = Self::pg_bitemporal_filter_hits(
+                &client,
+                namespace,
+                hits,
+                opts,
+                as_of_norm.as_deref(),
+                known_at_norm.as_deref(),
+            )
+            .await?;
+        }
 
         self.apply_usage_rerank(&mut hits, opts).await;
         let ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
@@ -156,8 +323,15 @@ impl PostgresStore {
             }
             return self.pg_recall_text(namespace, query, opts).await;
         }
+        let as_of_norm = normalize_optional_timestamp(opts.as_of.as_deref())?;
+        let known_at_norm = normalize_optional_timestamp(opts.known_at.as_deref())?;
+        let is_bitemporal = as_of_norm.is_some() || known_at_norm.is_some();
         let client = self.client().await?;
-        let lim = opts.limit.clamp(1, 500) as i64;
+        let lim = if is_bitemporal {
+            (opts.limit.saturating_mul(5)).clamp(50, 500) as i64
+        } else {
+            opts.limit.clamp(1, 500) as i64
+        };
         let kind_opt = opts.kind.as_deref();
         let layers_opt = norm_layers_opt(opts.layers.as_deref());
         if let Some(ref ls) = layers_opt {
@@ -167,18 +341,28 @@ impl PostgresStore {
         }
         let qv = Vector::from(query_vec.to_vec());
 
-        // Vector arm
+        // Vector arm (grouped by canonical node BEFORE LIMIT, requiring active canonical node)
         let vec_rows = client
             .query(
-                "SELECT n.id, n.label, n.kind,
-                        ROW_NUMBER() OVER (ORDER BY v.embedding <=> $1 ASC) AS rk
-                 FROM node_vec v
-                 JOIN node n ON n.id = v.node_id
-                 WHERE n.namespace = $2
-                   AND n.deleted_at IS NULL
-                   AND (($3::text IS NULL AND n.kind NOT IN ('relation', 'label', 'summary')) OR LOWER(n.kind) = LOWER($3))
-                   AND ($4::text[] IS NULL OR n.layer = ANY($4))
-                 ORDER BY v.embedding <=> $1 ASC
+                "WITH vec_raw AS (
+                   SELECT COALESCE(na.canonical_id, n.id) AS cid,
+                          MIN(v.embedding <=> $1) AS best_dist
+                   FROM node_vec v
+                   JOIN node n ON n.id = v.node_id
+                   LEFT JOIN node_alias na ON na.alias_id = n.id
+                   JOIN node cn ON cn.id = COALESCE(na.canonical_id, n.id)
+                   WHERE n.namespace = $2
+                     AND n.deleted_at IS NULL
+                     AND cn.deleted_at IS NULL
+                     AND (($3::text IS NULL AND cn.kind NOT IN ('relation', 'label', 'summary')) OR LOWER(cn.kind) = LOWER($3))
+                     AND ($4::text[] IS NULL OR cn.layer = ANY($4))
+                   GROUP BY cid
+                 )
+                 SELECT cn.id, cn.label, cn.kind,
+                        ROW_NUMBER() OVER (ORDER BY vr.best_dist ASC, cn.id ASC) AS rk
+                 FROM vec_raw vr
+                 JOIN node cn ON cn.id = vr.cid
+                 ORDER BY rk ASC
                  LIMIT 100",
                 &[&qv, &namespace, &kind_opt, &layers_opt],
             )
@@ -195,21 +379,32 @@ impl PostgresStore {
             merged.insert(id, (label, kind, score, false, true));
         }
 
-        // Text arm (when Hybrid)
+        // Text arm (when Hybrid, grouped by canonical node BEFORE LIMIT)
         if matches!(opts.mode, RecallMode::Hybrid) {
             let tsq = pg_or_tsquery(query);
             if !tsq.is_empty() {
                 let text_rows = client
                     .query(
-                        "WITH q AS (SELECT to_tsquery('simple', $1) AS tsq)
-                         SELECT n.id, n.label, n.kind,
-                                ROW_NUMBER() OVER (ORDER BY ts_rank_cd(n.search_tsv, q.tsq) DESC, n.id ASC) AS rk
-                         FROM node n, q
-                         WHERE n.namespace = $2
-                           AND n.deleted_at IS NULL
-                           AND n.search_tsv @@ q.tsq
-                           AND (($3::text IS NULL AND n.kind NOT IN ('relation', 'label', 'summary')) OR LOWER(n.kind) = LOWER($3))
-                           AND ($4::text[] IS NULL OR n.layer = ANY($4))
+                        "WITH q AS (SELECT to_tsquery('simple', $1) AS tsq),
+                              text_raw AS (
+                                SELECT COALESCE(na.canonical_id, n.id) AS cid,
+                                       MAX(ts_rank_cd(n.search_tsv, q.tsq)) AS best_rank
+                                FROM node n
+                                LEFT JOIN node_alias na ON na.alias_id = n.id
+                                JOIN node cn ON cn.id = COALESCE(na.canonical_id, n.id)
+                                CROSS JOIN q
+                                WHERE n.namespace = $2
+                                  AND n.deleted_at IS NULL
+                                  AND cn.deleted_at IS NULL
+                                  AND n.search_tsv @@ q.tsq
+                                  AND (($3::text IS NULL AND cn.kind NOT IN ('relation', 'label', 'summary')) OR LOWER(cn.kind) = LOWER($3))
+                                  AND ($4::text[] IS NULL OR cn.layer = ANY($4))
+                                GROUP BY cid
+                              )
+                         SELECT cn.id, cn.label, cn.kind,
+                                ROW_NUMBER() OVER (ORDER BY tr.best_rank DESC, cn.id ASC) AS rk
+                         FROM text_raw tr
+                         JOIN node cn ON cn.id = tr.cid
                          ORDER BY rk ASC
                          LIMIT 100",
                         &[&tsq, &namespace, &kind_opt, &layers_opt],
@@ -261,6 +456,18 @@ impl PostgresStore {
             })
             .collect();
 
+        if is_bitemporal {
+            hits = Self::pg_bitemporal_filter_hits(
+                &client,
+                namespace,
+                hits,
+                opts,
+                as_of_norm.as_deref(),
+                known_at_norm.as_deref(),
+            )
+            .await?;
+        }
+
         self.apply_usage_rerank(&mut hits, opts).await;
         let ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
         self.pg_record_usage(&ids, CH_RECALL);
@@ -302,6 +509,10 @@ impl PostgresStore {
                 edges: Vec::new(),
             });
         }
+        if let Some(raw_ka) = opts.known_at.as_deref() {
+            let t_tx = normalize_timestamp(raw_ka)?;
+            return self.pg_expand_bitemporal(namespace, opts, decay, &t_tx).await;
+        }
         let as_of = normalize_optional_timestamp(opts.as_of.as_deref())?;
         let layers_opt = norm_layers_opt(opts.layers.as_deref());
         if let Some(ref ls) = layers_opt {
@@ -314,13 +525,24 @@ impl PostgresStore {
         }
         let client = self.client().await?;
 
-        // Load valid seed nodes inside namespace (strictly excluding soft-deleted nodes)
+        let time_check: Option<String> = match (&as_of, opts.include_expired) {
+            (Some(ts), _) => Some(ts.clone()),
+            (None, false) => Some(now_utc_iso()),
+            (None, true) => None,
+        };
+
+        // Resolve any aliased seed IDs to canonical IDs and load active, valid seed nodes
         let seed_rows = client
             .query(
-                "SELECT id, label, kind, layer FROM node
-                 WHERE namespace = $1 AND id = ANY($2) AND deleted_at IS NULL
-                   AND ($3::text[] IS NULL OR layer = ANY($3))",
-                &[&namespace, &opts.seeds, &layers_opt],
+                "SELECT DISTINCT cn.id, cn.label, cn.kind, cn.layer
+                 FROM node n
+                 LEFT JOIN node_alias na ON na.alias_id = n.id
+                 JOIN node cn ON cn.id = COALESCE(na.canonical_id, n.id)
+                 WHERE n.namespace = $1 AND n.id = ANY($2)
+                   AND n.deleted_at IS NULL AND cn.deleted_at IS NULL
+                   AND ($3::text[] IS NULL OR cn.layer = ANY($3))
+                   AND ($4::text IS NULL OR ((cn.valid_from IS NULL OR cn.valid_from <= $4) AND (cn.valid_until IS NULL OR cn.valid_until > $4)))",
+                &[&namespace, &opts.seeds, &layers_opt, &time_check],
             )
             .await
             .map_err(pg_err)?;
@@ -345,39 +567,60 @@ impl PostgresStore {
         // Load eligible edges in namespace (status + as_of/now + layers + via)
         let mut allowed_statuses = vec!["confirmed".to_string()];
         let allow_tentative = !opts.strict_confirmed && opts.min_tentative_p.is_some();
-        if opts.include_proposed || allow_tentative {
+        if opts.include_proposed {
+            allowed_statuses.push("tentative".to_string());
             allowed_statuses.push("proposed".to_string());
+        } else if allow_tentative {
+            allowed_statuses.push("tentative".to_string());
         }
         if as_of.is_some() {
             allowed_statuses.push("superseded".to_string());
         }
-        let time_check: Option<String> = match (&as_of, opts.include_expired) {
-            (Some(ts), _) => Some(ts.clone()),
-            (None, false) => Some(now_utc_iso()),
-            (None, true) => None,
-        };
         let via_opt: Option<&[String]> = opts
             .via
             .as_deref()
             .filter(|v| !v.is_empty());
 
-        let raw_edges = client
-            .query(
-                "SELECT e.id, e.src, e.dst, e.rel_id, e.weight, e.judge_p, e.status,
-                        e.created_at, e.valid_from, e.valid_until, e.layer,
-                        ns.label, ns.kind, ns.layer,
-                        nd.label, nd.kind, nd.layer
-                 FROM edge_resolved e
-                 JOIN node ns ON ns.id = e.src AND ns.deleted_at IS NULL
-                 JOIN node nd ON nd.id = e.dst AND nd.deleted_at IS NULL
-                 WHERE e.namespace = $1
-                   AND e.status = ANY($2)
-                   AND ($3::text IS NULL OR ((e.valid_from IS NULL OR e.valid_from <= $3) AND (e.valid_until IS NULL OR e.valid_until > $3)))
-                   AND ($4::text[] IS NULL OR (e.layer = ANY($4) AND ns.layer = ANY($4) AND nd.layer = ANY($4)))",
-                &[&namespace, &allowed_statuses, &time_check, &layers_opt],
-            )
-            .await
-            .map_err(pg_err)?;
+        let mut edge_clauses: Vec<String> = vec![
+            "e.namespace = $1".to_string(),
+            "e.status = ANY($2)".to_string(),
+            "(e.src <> e.dst OR e.raw_src = e.raw_dst)".to_string(),
+            "($3::text IS NULL OR (
+                (e.valid_from IS NULL OR e.valid_from <= $3) AND (e.valid_until IS NULL OR e.valid_until > $3)
+                AND (ns.valid_from IS NULL OR ns.valid_from <= $3) AND (ns.valid_until IS NULL OR ns.valid_until > $3)
+                AND (nd.valid_from IS NULL OR nd.valid_from <= $3) AND (nd.valid_until IS NULL OR nd.valid_until > $3)
+             ))".to_string(),
+            "($4::text[] IS NULL OR (e.layer = ANY($4) AND ns.layer = ANY($4) AND nd.layer = ANY($4)))".to_string(),
+        ];
+        let mut edge_params: Vec<super::nodes::PgParam> = vec![
+            super::nodes::PgParam::Text(namespace.to_string()),
+            super::nodes::PgParam::TextVec(allowed_statuses),
+            super::nodes::PgParam::OptText(time_check),
+            super::nodes::PgParam::OptTextVec(layers_opt.clone()),
+        ];
+        super::nodes::append_pg_prop_filters(
+            "e.props",
+            &opts.edge_props,
+            &mut edge_clauses,
+            &mut edge_params,
+        )?;
+        let edge_sql = format!(
+            "SELECT e.id, e.src, e.dst, e.rel_id, e.weight, e.judge_p, e.status,
+                    e.created_at, e.valid_from, e.valid_until, e.layer,
+                    ns.label, ns.kind, ns.layer,
+                    nd.label, nd.kind, nd.layer,
+                    e.props
+             FROM edge_resolved e
+             JOIN node ns ON ns.id = e.src AND ns.deleted_at IS NULL
+             JOIN node nd ON nd.id = e.dst AND nd.deleted_at IS NULL
+             WHERE {}",
+            edge_clauses.join(" AND ")
+        );
+        let edge_refs: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = edge_params
+            .iter()
+            .map(super::nodes::PgParam::as_tosql)
+            .collect();
+        let raw_edges = client.query(&edge_sql, &edge_refs).await.map_err(pg_err)?;
 
         // Inverse map if follow_inverses is enabled
         let mut inv_map: HashMap<String, Vec<String>> = HashMap::new();
@@ -410,6 +653,7 @@ impl PostgresStore {
             valid_from: Option<String>,
             valid_until: Option<String>,
             layer: String,
+            props: Option<serde_json::Value>,
         }
 
         let mut all_edges: Vec<EdgeInfo> = Vec::new();
@@ -418,8 +662,8 @@ impl PostgresStore {
         for r in raw_edges {
             let status: String = r.get(6);
             let judge_p: Option<f64> = r.get(5);
-            if status == "proposed" && !opts.include_proposed {
-                if allow_tentative {
+            if (status == "tentative" || status == "proposed") && !opts.include_proposed {
+                if status == "tentative" && allow_tentative {
                     if let Some(min_p) = opts.min_tentative_p {
                         if judge_p.map(|p| (p as f32) + 1e-6 < min_p).unwrap_or(true) {
                             continue;
@@ -475,6 +719,7 @@ impl PostgresStore {
                     valid_from: r.get(8),
                     valid_until: r.get(9),
                     layer: r.get(10),
+                    props: r.get(17),
                 });
             }
         }
@@ -533,6 +778,7 @@ impl PostgresStore {
                     valid_from: e.valid_from.clone(),
                     valid_until: e.valid_until.clone(),
                     layer: e.layer.clone(),
+                    props: e.props.clone(),
                 }
             })
             .collect();
@@ -543,6 +789,244 @@ impl PostgresStore {
         self.pg_record_usage(&visited_nodes, CH_TRAVERSAL);
         self.pg_record_edge_usage(&visited_edges, CH_EDGE_TRAVERSAL);
 
+        Ok(Subgraph { nodes, edges })
+    }
+
+    async fn pg_expand_bitemporal(
+        &self,
+        namespace: &str,
+        opts: &ExpandOpts,
+        decay: &Decay,
+        t_tx: &str,
+    ) -> Result<Subgraph> {
+        let as_of_norm = normalize_optional_timestamp(opts.as_of.as_deref())?;
+        let is_point_in_time = as_of_norm.is_some();
+        let valid_cutoff: Option<&str> = match (&as_of_norm, opts.include_expired) {
+            (Some(ts), _) => Some(ts.as_str()),
+            (None, false) => Some(t_tx),
+            (None, true) => None,
+        };
+        let layers_opt = norm_layers_opt(opts.layers.as_deref());
+        if let Some(ref ls) = layers_opt {
+            if ls.is_empty() {
+                return Ok(Subgraph::default());
+            }
+        }
+        let min_p_val: Option<f64> = if opts.include_proposed || opts.strict_confirmed {
+            None
+        } else {
+            opts.min_tentative_p.map(|p| p as f64)
+        };
+        let client = self.client().await?;
+        let mut node_cache: HashMap<String, Option<Node>> = HashMap::new();
+
+        let mut seed_ids: Vec<String> = Vec::new();
+        let mut seen_seed: HashSet<String> = HashSet::new();
+        for s in &opts.seeds {
+            let cid: String = client
+                .query_opt(
+                    "SELECT canonical_id FROM node_alias WHERE alias_id = $1 AND created_at <= $2",
+                    &[s, &t_tx],
+                )
+                .await
+                .map_err(pg_err)?
+                .map(|r| r.get(0))
+                .unwrap_or_else(|| s.clone());
+            if !node_cache.contains_key(&cid) {
+                let n = Self::pg_get_node_at_norm(
+                    &client,
+                    namespace,
+                    &cid,
+                    valid_cutoff,
+                    Some(t_tx),
+                    false,
+                )
+                .await?;
+                node_cache.insert(cid.clone(), n);
+            }
+            if let Some(Some(n)) = node_cache.get(&cid) {
+                if layers_opt
+                    .as_ref()
+                    .is_none_or(|ls| ls.iter().any(|l| l == &n.layer))
+                    && seen_seed.insert(cid.clone())
+                {
+                    seed_ids.push(cid);
+                }
+            }
+        }
+        if seed_ids.is_empty() {
+            return Ok(Subgraph::default());
+        }
+
+        let via_set: Option<HashSet<String>> = opts
+            .via
+            .as_ref()
+            .filter(|v| !v.is_empty())
+            .map(|v| v.iter().cloned().collect());
+
+        let inverses: HashMap<String, Vec<String>> = if opts.follow_inverses {
+            let mut inv_map: HashMap<String, Vec<String>> = HashMap::new();
+            let rows = client
+                .query(
+                    "SELECT ri.rel_a, ri.rel_b FROM relation_inverse ri
+                     JOIN node n ON n.id = ri.rel_a
+                     WHERE n.namespace = $1 AND ri.created_at <= $2",
+                    &[&namespace, &t_tx],
+                )
+                .await
+                .map_err(pg_err)?;
+            for r in rows {
+                let a: String = r.get(0);
+                let b: String = r.get(1);
+                inv_map.entry(a.clone()).or_default().push(b.clone());
+                inv_map.entry(b).or_default().push(a);
+            }
+            inv_map
+        } else {
+            HashMap::new()
+        };
+
+        let status_ok = |st: &str, jp: Option<f64>| -> bool {
+            if opts.include_proposed {
+                matches!(st, "confirmed" | "tentative" | "proposed")
+                    || (is_point_in_time && st == "superseded")
+            } else if let Some(mp) = min_p_val {
+                st == "confirmed"
+                    || (is_point_in_time && st == "superseded")
+                    || (st == "tentative" && jp.is_some_and(|p| p >= mp))
+            } else {
+                st == "confirmed" || (is_point_in_time && st == "superseded")
+            }
+        };
+
+        let raw_edges = super::edges::pg_reconstruct_edges_at(&client, namespace, t_tx).await?;
+        let mut eligible = Vec::new();
+        for e in raw_edges {
+            if !status_ok(&e.status, e.judge_p) {
+                continue;
+            }
+            if let Some(vc) = valid_cutoff {
+                if !is_valid_at(e.valid_from.as_deref(), e.valid_until.as_deref(), vc) {
+                    continue;
+                }
+            }
+            if let Some(ref ls) = layers_opt {
+                if !ls.iter().any(|l| l == &e.layer) {
+                    continue;
+                }
+            }
+            if !matches_prop_filters(e.props.as_ref(), &opts.edge_props)? {
+                continue;
+            }
+            for nid in [&e.src, &e.dst] {
+                if !node_cache.contains_key(nid) {
+                    let n = Self::pg_get_node_at_norm(
+                        &client,
+                        namespace,
+                        nid,
+                        valid_cutoff,
+                        Some(t_tx),
+                        false,
+                    )
+                    .await?;
+                    node_cache.insert(nid.clone(), n);
+                }
+            }
+            let Some(Some(sn)) = node_cache.get(&e.src) else { continue };
+            let Some(Some(dn)) = node_cache.get(&e.dst) else { continue };
+            if let Some(ref ls) = layers_opt {
+                if !ls.iter().any(|l| l == &sn.layer) || !ls.iter().any(|l| l == &dn.layer) {
+                    continue;
+                }
+            }
+            eligible.push(e);
+        }
+
+        let mut adj: HashMap<String, Vec<String>> = HashMap::new();
+        for e in &eligible {
+            let fwd_ok = via_set.as_ref().is_none_or(|vs| vs.contains(&e.rel_id));
+            if fwd_ok {
+                adj.entry(e.src.clone()).or_default().push(e.dst.clone());
+                if opts.bidirectional {
+                    adj.entry(e.dst.clone()).or_default().push(e.src.clone());
+                }
+            }
+            if opts.follow_inverses {
+                if let Some(invs) = inverses.get(&e.rel_id) {
+                    if via_set
+                        .as_ref()
+                        .is_none_or(|vs| invs.iter().any(|inv| vs.contains(inv)))
+                    {
+                        adj.entry(e.dst.clone()).or_default().push(e.src.clone());
+                    }
+                }
+            }
+        }
+
+        let mut depth_map: HashMap<String, u32> = HashMap::new();
+        let mut queue: VecDeque<(String, u32)> = VecDeque::new();
+        for sid in &seed_ids {
+            depth_map.insert(sid.clone(), 0);
+            queue.push_back((sid.clone(), 0));
+        }
+        while let Some((cur, d)) = queue.pop_front() {
+            if d >= opts.hops as u32 {
+                continue;
+            }
+            if let Some(neighbors) = adj.get(&cur) {
+                for nxt in neighbors {
+                    if !depth_map.contains_key(nxt) {
+                        depth_map.insert(nxt.clone(), d + 1);
+                        queue.push_back((nxt.clone(), d + 1));
+                    }
+                }
+            }
+        }
+
+        let mut reached: Vec<(String, u32)> = depth_map.iter().map(|(k, &v)| (k.clone(), v)).collect();
+        reached.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+
+        let nodes: Vec<SubgraphNode> = reached
+            .iter()
+            .filter_map(|(id, depth)| {
+                let n = node_cache.get(id).and_then(|o| o.as_ref())?;
+                Some(SubgraphNode {
+                    id: id.clone(),
+                    label: n.label.clone(),
+                    kind: n.kind.clone(),
+                    depth: *depth,
+                    layer: n.layer.clone(),
+                })
+            })
+            .collect();
+
+        let mut edges: Vec<SubgraphEdge> = eligible
+            .into_iter()
+            .filter(|e| depth_map.contains_key(&e.src) && depth_map.contains_key(&e.dst))
+            .map(|e| {
+                let score = decay_score(&e.status, e.judge_p, e.weight, &e.created_at, decay);
+                SubgraphEdge {
+                    id: e.id,
+                    src: e.src,
+                    dst: e.dst,
+                    rel_id: e.rel_id,
+                    weight: e.weight,
+                    judge_p: e.judge_p,
+                    status: e.status,
+                    score,
+                    source_count: e.source_count,
+                    valid_from: e.valid_from,
+                    valid_until: e.valid_until,
+                    layer: e.layer,
+                    props: e.props,
+                }
+            })
+            .collect();
+        edges.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+        let visited_nodes: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
+        let visited_edges: Vec<String> = edges.iter().map(|e| e.id.clone()).collect();
+        self.pg_record_usage(&visited_nodes, CH_TRAVERSAL);
+        self.pg_record_edge_usage(&visited_edges, CH_EDGE_TRAVERSAL);
         Ok(Subgraph { nodes, edges })
     }
 
@@ -562,8 +1046,10 @@ impl PostgresStore {
             min_tentative_p: opts.min_tentative_p,
             strict_confirmed: opts.strict_confirmed,
             as_of: opts.as_of.clone(),
+            known_at: opts.known_at.clone(),
             include_expired: false,
             layers: opts.layers.clone(),
+            edge_props: Vec::new(),
         };
         let subgraph = self.pg_expand(namespace, &expand_opts, decay).await?;
         if subgraph.nodes.is_empty() {
@@ -624,7 +1110,7 @@ impl PostgresStore {
         };
         let rows = client
             .query(
-                "SELECT e.dst, nd.label, r.label, e.src, ns.label
+                "SELECT DISTINCT e.dst, nd.label, r.label, e.src, ns.label
                  FROM edge_resolved e
                  JOIN node ns ON ns.id = e.src AND ns.deleted_at IS NULL
                  JOIN node nd ON nd.id = e.dst AND nd.deleted_at IS NULL
@@ -694,7 +1180,7 @@ impl PostgresStore {
         };
         let rows = client
             .query(
-                "SELECT r.label, e.src, e.dst
+                "SELECT DISTINCT LOWER(BTRIM(r.label)), e.src, e.dst
                  FROM edge_resolved e
                  JOIN node ns ON ns.id = e.src AND ns.deleted_at IS NULL
                  JOIN node nd ON nd.id = e.dst AND nd.deleted_at IS NULL

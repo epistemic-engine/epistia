@@ -53,6 +53,6 @@
 \addplot[fill=blue!55!black!70, draw=blue!55!black] coordinates {(Jev 1.14,70.0) (Gemini Dec-1,100.0) (GPT-6 Luna,30.0) (MS Dec-1.1,20.0) (Liquid d1.3,50.0) (Pplx v1.3,50.0) (Kev 9B (loc),40.0) (DeepSeek Chat,60.0) (Gem 3.5 FL,80.0)};
 \end{axis}
 \end{tikzpicture}
-\caption{\textbf{Retrieval-Time Candidate Selection Ablation and Calibration Trade-off (Task 2).} \textbf{(a)} Omitting an explicit \texttt{none} option forces 20--80\% confident hallucinations on unanswerable queries across all decision models (and 10\% on both Chat LLM-as-Judge baselines); including \texttt{none} eliminates forced hallucinations to 0\% for 8 of 9 models. \textbf{(b)} On ambiguous multi-winner queries (e.g., ``evaluated on LOCOMO'' $\rightarrow$ Zep \& Mem0), decision-model vendors diverge sharply between soft multi-winner calibration (\texttt{Gemini Dec-1}: 100\%, \texttt{Jev 1.14}: 70\%) and over-sharp winner collapse (\texttt{MS Dec-1.1}: 20\%, \texttt{GPT-6 Luna}: 30\%).}
+\caption{\textbf{Task 2: \texttt{none}-option ablation and multi-winner behaviour.} \textbf{(a)} Without \texttt{none}, decision models commit to a confident wrong answer on 20--80\% of the 10 unanswerable queries (chat judges: 10\%); with \texttt{none}, the rate is 0\% for eight of nine models. \textbf{(b)} Abstention on the 10 multi-winner queries varies widely across models; each bar is based on 10 items.}
 \label{fig:choice_ablation}
 \end{figure*}
