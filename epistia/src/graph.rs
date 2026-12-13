@@ -459,13 +459,17 @@ pub(crate) fn walk_sql(opts: &ExpandOpts) -> Result<(String, usize, bool, bool, 
     };
     let is_point_in_time = opts.as_of.is_some();
     let mut param = n_seeds + 2; // next free parameter index (?1 = namespace)
-    let via_clause = match &opts.via {
+    let (via_clause, via_join_bi, via_clause_bi) = match &opts.via {
         Some(ids) if !ids.is_empty() => {
             let ph = placeholders_from(ids.len(), param);
             param += ids.len();
-            format!(" AND t.rel_id IN ({ph})")
+            (
+                format!(" AND t.rel_id IN ({ph})"),
+                " LEFT JOIN relation_alias ra ON ra.alias_id = t.rel_id",
+                format!(" AND COALESCE(ra.canonical_id, t.rel_id) IN ({ph})"),
+            )
         }
-        _ => String::new(),
+        _ => (String::new(), "", String::new()),
     };
     let hops_param = param;
     param += 1;
@@ -500,36 +504,71 @@ pub(crate) fn walk_sql(opts: &ExpandOpts) -> Result<(String, usize, bool, bool, 
     } else {
         None
     };
-    let (seed_layer_clause, edge_layer_clause, target_layer_clause_bi, target_layer_clause_dir) =
-        match &opts.layers {
-            Some(ls) if !ls.is_empty() => {
-                let ph = placeholders_from(ls.len(), param);
-                param += ls.len();
-                (
-                    format!(" AND layer IN ({ph})"),
-                    format!(" AND t.layer IN ({ph})"),
-                    format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
-                    format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
-                )
-            }
-            _ => (
-                String::new(),
-                String::new(),
-                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL{tn_ts_clause})"),
-                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL{tn_ts_clause})"),
-            ),
-        };
+    let (
+        seed_layer_clause,
+        edge_layer_clause,
+        target_layer_clause_bi_fwd,
+        target_layer_clause_bi_rev,
+        target_layer_clause_dir,
+    ) = match &opts.layers {
+        Some(ls) if !ls.is_empty() => {
+            let ph = placeholders_from(ls.len(), param);
+            param += ls.len();
+            (
+                format!(" AND layer IN ({ph})"),
+                format!(" AND t.layer IN ({ph})"),
+                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = COALESCE(da.canonical_id, t.dst) AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
+                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = COALESCE(sa.canonical_id, t.src) AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
+                format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"),
+            )
+        }
+        _ => (
+            String::new(),
+            String::new(),
+            format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = COALESCE(da.canonical_id, t.dst) AND tn.deleted_at IS NULL{tn_ts_clause})"),
+            format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = COALESCE(sa.canonical_id, t.src) AND tn.deleted_at IS NULL{tn_ts_clause})"),
+            format!(" AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = t.{to_col} AND tn.deleted_at IS NULL{tn_ts_clause})"),
+        ),
+    };
     let (edge_props_clause, edge_prop_binds) =
         sqlite_prop_filters_sql("t.props", &opts.edge_props, &mut param)?;
     let status = status_filter_sql("t", is_point_in_time, opts.include_proposed, min_p_param);
     let sql = if opts.bidirectional {
+        // 4 indexed UNION arms over `edge` + `node_alias` (exact semantic equivalent of
+        // `JOIN edge_resolved t ON (t.src = w.id OR t.dst = w.id)`), avoiding SQLite's
+        // O(|walk| * |edge|) full view scan caused by `COALESCE(...)` + `OR` joins (~40x faster).
+        let common_pred = format!(
+            "w.depth < ?{hops_param} AND {status}{via_clause_bi}{ts_clause}{edge_layer_clause}{edge_props_clause}"
+        );
         format!(
             "WITH RECURSIVE walk(id, depth) AS (
                SELECT id, 0 FROM node WHERE namespace = ?1 AND deleted_at IS NULL{seed_ts_clause} AND id IN ({seed_ph}){seed_layer_clause}
                UNION
-               SELECT CASE WHEN t.src = w.id THEN t.dst ELSE t.src END, w.depth + 1
-               FROM walk w JOIN edge_resolved t ON (t.src = w.id OR t.dst = w.id)
-               WHERE w.depth < ?{hops_param} AND {status}{via_clause}{ts_clause}{edge_layer_clause}{edge_props_clause}{target_layer_clause_bi}
+               SELECT COALESCE(da.canonical_id, t.dst), w.depth + 1
+               FROM walk w
+               JOIN edge t ON t.src = w.id{via_join_bi}
+               LEFT JOIN node_alias da ON da.alias_id = t.dst
+               WHERE {common_pred} AND NOT EXISTS (SELECT 1 FROM node_alias sa_blk WHERE sa_blk.alias_id = t.src){target_layer_clause_bi_fwd}
+               UNION
+               SELECT COALESCE(sa.canonical_id, t.src), w.depth + 1
+               FROM walk w
+               JOIN edge t ON t.dst = w.id{via_join_bi}
+               LEFT JOIN node_alias sa ON sa.alias_id = t.src
+               WHERE {common_pred} AND NOT EXISTS (SELECT 1 FROM node_alias da_blk WHERE da_blk.alias_id = t.dst){target_layer_clause_bi_rev}
+               UNION
+               SELECT COALESCE(da.canonical_id, t.dst), w.depth + 1
+               FROM walk w
+               CROSS JOIN node_alias sa ON sa.canonical_id = w.id
+               JOIN edge t ON t.src = sa.alias_id{via_join_bi}
+               LEFT JOIN node_alias da ON da.alias_id = t.dst
+               WHERE {common_pred}{target_layer_clause_bi_fwd}
+               UNION
+               SELECT COALESCE(sa.canonical_id, t.src), w.depth + 1
+               FROM walk w
+               CROSS JOIN node_alias da ON da.canonical_id = w.id
+               JOIN edge t ON t.dst = da.alias_id{via_join_bi}
+               LEFT JOIN node_alias sa ON sa.alias_id = t.src
+               WHERE {common_pred}{target_layer_clause_bi_rev}
              )
              SELECT id, MIN(depth) AS depth FROM walk GROUP BY id ORDER BY depth, id"
         )

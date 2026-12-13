@@ -40,7 +40,116 @@ pub struct ExtractedEdge {
     /// populated ONLY when explicitly stated in the source text.
     #[serde(default)]
     pub valid_until: Option<String>,
+    /// Optional structured scope/qualifier metadata JSON object (e.g. `{"dataset": "MuSiQue", "metric": "R@5"}`),
+    /// populated ONLY when explicitly stated in the source text.
+    #[serde(default)]
+    pub props: Option<serde_json::Value>,
     pub dst: String,
+}
+
+/// Sanitize LLM-extracted `edge.props` into a clean flat JSON object of scalar values
+/// (strings, numbers, booleans). Drops nulls, empty strings, nested objects/arrays, and
+/// caps key count (<= 8) and string length (<= 120 chars) so malformed LLM JSON never
+/// fails ingestion.
+pub fn sanitize_edge_props(raw: Option<&serde_json::Value>) -> Option<serde_json::Value> {
+    let obj = raw?.as_object()?;
+    let mut clean = serde_json::Map::new();
+    for (k, v) in obj {
+        if clean.len() >= 8 {
+            break;
+        }
+        let key = k.trim().to_ascii_lowercase();
+        if key.is_empty()
+            || key.len() > 48
+            || !key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            continue;
+        }
+        let val = match v {
+            serde_json::Value::String(s) => {
+                let t = s.trim();
+                if t.is_empty() {
+                    continue;
+                }
+                let capped: String = t.chars().take(120).collect();
+                serde_json::Value::String(capped)
+            }
+            serde_json::Value::Number(n) => serde_json::Value::Number(n.clone()),
+            serde_json::Value::Bool(b) => serde_json::Value::Bool(*b),
+            _ => continue,
+        };
+        clean.insert(key, val);
+    }
+    if clean.is_empty() {
+        None
+    } else {
+        Some(serde_json::Value::Object(clean))
+    }
+}
+
+/// Canonical normalized key for an edge's `props` scope so edges differing by qualifier
+/// (e.g. `dataset: "MuSiQue"` vs `dataset: "2WikiMultiHopQA"`) are preserved distinctly.
+pub fn canonical_props_key(props: Option<&serde_json::Value>) -> String {
+    let Some(serde_json::Value::Object(map)) = props else {
+        return String::new();
+    };
+    let mut pairs: Vec<(String, String)> = map
+        .iter()
+        .map(|(k, v)| {
+            let vs = match v {
+                serde_json::Value::String(s) => s.trim().to_ascii_lowercase(),
+                other => other.to_string().to_ascii_lowercase(),
+            };
+            (k.to_ascii_lowercase(), vs)
+        })
+        .collect();
+    pairs.sort();
+    pairs
+        .into_iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// Scope qualifier keys that distinguish separate edges sharing the same `(src, rel_label, dst)`.
+pub const DEFAULT_EDGE_SCOPE_KEYS: &[&str] = &[
+    "dataset",
+    "metric",
+    "condition",
+    "scope",
+    "jurisdiction",
+    "setting",
+    "version",
+    "split",
+];
+
+/// True iff two edge `props` maps do NOT disagree on any shared scope key
+/// (`dataset`, `metric`, `condition`, `scope`, `jurisdiction`, `setting`, `version`, `split`).
+pub fn edge_props_scope_compatible(
+    a: Option<&serde_json::Value>,
+    b: Option<&serde_json::Value>,
+) -> bool {
+    let (Some(serde_json::Value::Object(ma)), Some(serde_json::Value::Object(mb))) = (a, b) else {
+        return true;
+    };
+    for key in DEFAULT_EDGE_SCOPE_KEYS {
+        if let (Some(va), Some(vb)) = (ma.get(*key), mb.get(*key)) {
+            let sa = match va {
+                serde_json::Value::String(s) => s.trim().to_ascii_lowercase(),
+                other => other.to_string().to_ascii_lowercase(),
+            };
+            let sb = match vb {
+                serde_json::Value::String(s) => s.trim().to_ascii_lowercase(),
+                other => other.to_string().to_ascii_lowercase(),
+            };
+            if sa != sb {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -58,7 +167,7 @@ Return ONLY valid JSON (no prose, no markdown fences) of the form:
     {"kind": "topic|claim|document", "label": "short canonical name", "body": "1-3 concise, information-dense sentences preserving exact mechanisms, parameters, numbers, and conditions", "quote": "short verbatim 1-2 sentence quote from the text"}
   ],
   "edges": [
-    {"src": "node label", "rel_label": "short generic relation type", "rel_body": "general meaning of this relation type (direction: subject->object)", "note": "edge-specific numbers, metrics, conditions, or qualifications", "quote": "short verbatim 1-2 sentence quote supporting this edge", "valid_from": "optional ISO-8601 date/year ONLY if explicitly stated in text, else null", "valid_until": "optional ISO-8601 end date/year ONLY if explicitly stated in text, else null", "dst": "node label"}
+    {"src": "node label", "rel_label": "short generic relation type", "rel_body": "general meaning of this relation type (direction: subject->object)", "note": "edge-specific numbers, metrics, conditions, or qualifications", "props": {"dataset": "optional benchmark/dataset name", "metric": "optional metric name", "condition": "optional explicit scope/setting"}, "quote": "short verbatim 1-2 sentence quote supporting this edge", "valid_from": "optional ISO-8601 date/year ONLY if explicitly stated in text, else null", "valid_until": "optional ISO-8601 end date/year ONLY if explicitly stated in text, else null", "dst": "node label"}
   ]
 }
 Rules:
@@ -72,6 +181,7 @@ Rules:
   2. You do NOT need to re-emit unchanged existing nodes in `nodes` — reference existing node labels directly in `edges.src` or `edges.dst`.
   3. Do NOT duplicate relations already listed in Existing Knowledge Graph Context, UNLESS the new text adds a genuinely new relation, new quantitative detail, or contradicts an existing one (always emit contradicting claims as edges!).
 - Keep `rel_label` short and generic (e.g. `uses`, `consists_of`, `outperforms`, `evaluated_on`, `inspired_by`, `mitigates`, `limited_by`, `contradicts`, `part_of`, `is_a`), put the general relation-type definition in `rel_body`, and put edge-specific numbers/conditions in `note`.
+- Scoped `edge.props`: whenever a relation (especially `outperforms`, `evaluated_on`, `achieves`, `applies_to`, `has_rate`, `limited_by`, or any conditional result) holds under an EXPLICITLY stated qualifier such as a benchmark `dataset`, evaluation `metric`, `condition`, `scope`, `jurisdiction`, `setting`, or `version`, emit concise flat scalar key/value pairs in `props` (e.g. `{"dataset": "MuSiQue", "metric": "R@5"}` or `{"dataset": "LOCOMO"}`); omit `props` or set `null` when no qualifier is stated. Do NOT collapse two results on DIFFERENT datasets/metrics into one edge — emit a separate scoped edge for each distinct dataset/condition!
 - Language fidelity: ALWAYS write `label`, `body`, `note`, and `quote` in the exact `Output Language` specified in the prompt (or the source text's own language if unspecified). NEVER translate or drift into another language. Keep `kind` (`topic|claim|document`) and canonical `rel_label` (short generic snake_case) consistent.
 - NEVER emit `kind: "label"` or `kind: "relation"` in `nodes`.
 - Only set `valid_from` / `valid_until` (ISO-8601 `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) when the text EXPLICITLY states a time period for that relation; otherwise omit or set `null` (NEVER invent or guess dates, and NEVER copy paper citation/publication years like "Smith et al. (2023)" onto timeless technical facts). `valid_until` is EXCLUSIVE: for a bounded year/month like "in 2024", emit `valid_from: "2024-01-01"` and `valid_until: "2025-01-01"` (never identical `valid_from` and `valid_until`).
@@ -88,7 +198,7 @@ Rules:
 - Do NOT repeat nodes or edges already listed under "Already Extracted From This Section" or "Existing Knowledge Graph Context".
 - Reuse exact labels from either list when adding new edges to existing nodes.
 - If nothing substantive was missed, return {"nodes":[],"edges":[]}.
-- Same minimal schema (`kind`: `topic|claim|document`) and grounding rules: `body` 1-3 dense sentences, generic `rel_label`/`rel_body`, edge-specific numbers in `note`, verbatim `quote` (1-2 sentences max), strictly follow the prompt's `Output Language` for all `label`/`body`/`note`/`quote` fields (never drift languages), NEVER emit `kind: "label"` or `kind: "relation"`."#;
+- Same minimal schema (`kind`: `topic|claim|document`) and grounding rules: `body` 1-3 dense sentences, generic `rel_label`/`rel_body`, edge-specific numbers in `note`, optional flat scalar scope `props` (e.g. `dataset`, `metric`, `condition`) when explicitly stated, verbatim `quote` (1-2 sentences max), strictly follow the prompt's `Output Language` for all `label`/`body`/`note`/`quote` fields (never drift languages), NEVER emit `kind: "label"` or `kind: "relation"`."#;
 
 const AUTO_SPLIT_MIN_BYTES: usize = 1_200;
 const AUTO_SPLIT_MAX_DEPTH: usize = 2;
@@ -226,15 +336,17 @@ fn merge_extractions(mut base: Extraction, extra: Extraction) -> Extraction {
         .map(|n| n.label.trim().to_lowercase())
         .collect();
     let edge_key = |e: &ExtractedEdge| {
+        let clean_props = sanitize_edge_props(e.props.as_ref());
         (
             e.src.trim().to_lowercase(),
             e.rel_label.trim().to_lowercase(),
             e.dst.trim().to_lowercase(),
             e.valid_from.as_deref().map(str::trim).unwrap_or("").to_string(),
             e.valid_until.as_deref().map(str::trim).unwrap_or("").to_string(),
+            canonical_props_key(clean_props.as_ref()),
         )
     };
-    let mut seen_edges: HashSet<(String, String, String, String, String)> =
+    let mut seen_edges: HashSet<(String, String, String, String, String, String)> =
         base.edges.iter().map(&edge_key).collect();
 
     for n in extra.nodes {
@@ -445,15 +557,17 @@ pub async fn extract_unit_with_passes(
         .map(|n| n.label.trim().to_lowercase())
         .collect();
     let edge_dedup_key = |e: &ExtractedEdge| {
+        let clean_props = sanitize_edge_props(e.props.as_ref());
         (
             e.src.trim().to_lowercase(),
             e.rel_label.trim().to_lowercase(),
             e.dst.trim().to_lowercase(),
             e.valid_from.as_deref().map(str::trim).unwrap_or("").to_string(),
             e.valid_until.as_deref().map(str::trim).unwrap_or("").to_string(),
+            canonical_props_key(clean_props.as_ref()),
         )
     };
-    let mut seen_edges: HashSet<(String, String, String, String, String)> = merged
+    let mut seen_edges: HashSet<(String, String, String, String, String, String)> = merged
         .edges
         .iter()
         .map(&edge_dedup_key)
@@ -664,5 +778,35 @@ mod tests {
         assert!(labels.contains(&"AlphaMetric"), "left half recovered: {labels:?}");
         assert!(labels.contains(&"BetaMetric"), "right half recovered: {labels:?}");
         assert_eq!(ex.edges.len(), 2);
+    }
+
+    #[test]
+    fn sanitize_edge_props_and_scope_compatibility() {
+        let raw = serde_json::json!({
+            "Dataset": "MuSiQue",
+            "metric": "R@5",
+            "empty": "   ",
+            "nested": {"bad": 1},
+            "bad key!": "drop",
+            "delta": 6.2
+        });
+        let clean = sanitize_edge_props(Some(&raw)).expect("valid props");
+        assert_eq!(clean["dataset"], "MuSiQue");
+        assert_eq!(clean["metric"], "R@5");
+        assert_eq!(clean["delta"], 6.2);
+        assert!(clean.get("empty").is_none());
+        assert!(clean.get("nested").is_none());
+        assert!(clean.get("bad key!").is_none());
+
+        let p_locomo = serde_json::json!({"dataset": "LOCOMO", "metric": "F1"});
+        let p_musique = serde_json::json!({"dataset": "MuSiQue", "metric": "R@5"});
+        let p_musique_only = serde_json::json!({"dataset": "musique"});
+        assert!(!edge_props_scope_compatible(Some(&p_locomo), Some(&p_musique)));
+        assert!(edge_props_scope_compatible(Some(&p_musique), Some(&p_musique_only)));
+        assert!(edge_props_scope_compatible(Some(&p_musique), None));
+        assert_ne!(
+            canonical_props_key(Some(&p_locomo)),
+            canonical_props_key(Some(&p_musique))
+        );
     }
 }

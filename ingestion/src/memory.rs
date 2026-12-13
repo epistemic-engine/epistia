@@ -1477,7 +1477,7 @@ pub async fn remember_note(
             valid_from: e.valid_from,
             valid_until: e.valid_until,
             layer: None,
-            props: None,
+            props: crate::extract::sanitize_edge_props(e.props.as_ref()),
             dst: e.dst,
         })
         .collect();

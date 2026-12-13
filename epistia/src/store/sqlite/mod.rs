@@ -1123,4 +1123,275 @@ mod tests {
 
         let _ = std::fs::remove_file(&path);
     }
+
+    /// Reference equivalence proof: the 4-arm indexed bidirectional `walk_sql` MUST
+    /// produce the exact same `(id, depth)` result set as the legacy `JOIN edge_resolved`
+    /// query across `node_alias`, `relation_alias`, `via`, `layers`, `as_of`, `edge_props`,
+    /// `tentative` / `proposed` / `confirmed`, soft-deleted targets, and alias seeds.
+    #[test]
+    fn bidirectional_walk_sql_matches_legacy_edge_resolved_reference() {
+        use crate::{ExpandOpts, LayerMeta, PropFilter};
+
+        let s = store();
+        let ns = "eq";
+        let src_doc = s.add_source("eq://test", None, "equivalence test source").unwrap();
+        let add_judged = |edge: Edge, p: f32| -> String {
+            let eid = s.add_edge(ns, edge).unwrap();
+            s.upsert_edge_evidence(
+                ns,
+                EdgeEvidenceInput {
+                    edge_id: eid.clone(),
+                    source_id: src_doc.clone(),
+                    section: None,
+                    quote: Some("test quote".into()),
+                    note: None,
+                },
+            )
+            .unwrap();
+            s.record_edge_evidence_judgement(ns, &eid, &src_doc, p, None)
+                .unwrap();
+            s.recompute_edge_corroboration(ns, &eid, 0.70, 0.20).unwrap();
+            eid
+        };
+
+        s.upsert_layer(ns, LayerMeta::new("analysis")).unwrap();
+        s.upsert_layer(ns, LayerMeta::new("draft")).unwrap();
+
+        let n0 = s.add_node(ns, Node::new("topic", "N0", "Root")).unwrap();
+        let n1 = s.add_node(ns, Node::new("topic", "N1", "Canon 1")).unwrap();
+        let a1 = s.add_node(ns, Node::new("topic", "N1_alias", "Alias of N1")).unwrap();
+        let n2 = s.add_node(ns, Node::new("topic", "N2", "Node 2")).unwrap();
+        let n3 = s
+            .add_node(ns, Node::new("topic", "N3", "Analysis node").layer("analysis"))
+            .unwrap();
+        let n4 = s.add_node(ns, Node::new("topic", "N4", "Canon 4")).unwrap();
+        let a4 = s.add_node(ns, Node::new("topic", "N4_alias", "Alias of N4")).unwrap();
+        let n5 = s
+            .add_node(ns, Node::new("topic", "N5", "Draft node").layer("draft"))
+            .unwrap();
+        let n_del = s.add_node(ns, Node::new("topic", "NDel", "Deleted")).unwrap();
+        let n_exp = s
+            .add_node(
+                ns,
+                Node::new("topic", "NExp", "Expired 2024")
+                    .valid_from("2024-01-01")
+                    .valid_until("2025-01-01"),
+            )
+            .unwrap();
+
+        let r_uses = s.add_node(ns, Node::new("relation", "uses", "Uses")).unwrap();
+        let r_employs = s.add_node(ns, Node::new("relation", "employs", "Employs")).unwrap();
+        let r_other = s.add_node(ns, Node::new("relation", "other", "Other")).unwrap();
+        s.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO relation_alias(alias_id, canonical_id) VALUES (?1, ?2)",
+                [&r_employs, &r_uses],
+            )
+            .unwrap();
+
+        // Edges attached to canonical nodes AND raw alias nodes (incoming & outgoing)
+        let _e01 = add_judged(
+            Edge::proposed(&n0, &r_uses, &a1).props(serde_json::json!({"dataset": "SciFact"})),
+            0.95,
+        );
+        let _e12 = add_judged(
+            Edge::proposed(&a1, &r_employs, &n2).props(serde_json::json!({"dataset": "SciFact"})),
+            0.92,
+        );
+        let _e23 = add_judged(
+            Edge::proposed(&n2, &r_uses, &n3)
+                .layer("analysis")
+                .props(serde_json::json!({"dataset": "LoCoMo"})),
+            0.90,
+        );
+        // Reverse edge pointing INTO alias a4 from n3, and outgoing from n4 to n5
+        let _e34 = add_judged(Edge::proposed(&n3, &r_other, &a4).layer("analysis"), 0.88);
+        let _e45 = add_judged(Edge::proposed(&n4, &r_uses, &n5).layer("draft"), 0.85);
+        // Tentative (0.62 vs 0.42), unjudged proposed, rejected, deleted target, and temporal edges
+        let _e_tent_hi = add_judged(Edge::proposed(&n0, &r_other, &n2), 0.62);
+        let _e_tent_lo = add_judged(Edge::proposed(&n2, &r_other, &n4), 0.42);
+        let _e_prop = s.add_edge(ns, Edge::proposed(&n0, &r_other, &n4)).unwrap();
+        let _e_rej = add_judged(Edge::proposed(&n0, &r_other, &n5), 0.10);
+        let _e_del = add_judged(Edge::proposed(&n0, &r_uses, &n_del), 0.95);
+        let _e_exp = add_judged(
+            Edge::proposed(&n0, &r_uses, &n_exp)
+                .valid_from("2024-01-01")
+                .valid_until("2025-01-01"),
+            0.95,
+        );
+
+        s.alias_node(ns, &a1, &n1, None, Some(0.96), None).unwrap();
+        s.alias_node(ns, &a4, &n4, None, Some(0.95), None).unwrap();
+        s.soft_delete_node(ns, &n_del).unwrap();
+
+        // Exact legacy reference SQL (`JOIN edge_resolved t ON (t.src = w.id OR t.dst = w.id)`)
+        let legacy_bi_sql = |opts: &ExpandOpts| -> String {
+            let n_seeds = opts.seeds.len();
+            let seed_ph = graph::placeholders_from(n_seeds, 2);
+            let is_pit = opts.as_of.is_some();
+            let mut param = n_seeds + 2;
+            let via_clause = match &opts.via {
+                Some(ids) if !ids.is_empty() => {
+                    let ph = graph::placeholders_from(ids.len(), param);
+                    param += ids.len();
+                    format!(" AND t.rel_id IN ({ph})")
+                }
+                _ => String::new(),
+            };
+            let hops_param = param;
+            param += 1;
+            let has_ts = is_pit || !opts.include_expired;
+            let (ts_clause, seed_ts_clause, tn_ts_clause) = if has_ts {
+                let ts_param = param;
+                param += 1;
+                (
+                    format!(
+                        " AND (t.valid_from IS NULL OR t.valid_from <= ?{ts_param}) AND (t.valid_until IS NULL OR t.valid_until > ?{ts_param})"
+                    ),
+                    format!(
+                        " AND (valid_from IS NULL OR valid_from <= ?{ts_param}) AND (valid_until IS NULL OR valid_until > ?{ts_param})"
+                    ),
+                    format!(
+                        " AND (tn.valid_from IS NULL OR tn.valid_from <= ?{ts_param}) AND (tn.valid_until IS NULL OR tn.valid_until > ?{ts_param})"
+                    ),
+                )
+            } else {
+                (String::new(), String::new(), String::new())
+            };
+            let effective_min_p = if opts.include_proposed || opts.strict_confirmed {
+                None
+            } else {
+                opts.min_tentative_p
+            };
+            let min_p_param = if effective_min_p.is_some() {
+                let mp = param;
+                param += 1;
+                Some(mp)
+            } else {
+                None
+            };
+            let (seed_layer_clause, edge_layer_clause, target_layer_clause_bi) = match &opts.layers {
+                Some(ls) if !ls.is_empty() => {
+                    let ph = graph::placeholders_from(ls.len(), param);
+                    param += ls.len();
+                    (
+                        format!(" AND layer IN ({ph})"),
+                        format!(" AND t.layer IN ({ph})"),
+                        format!(
+                            " AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL{tn_ts_clause} AND tn.layer IN ({ph}))"
+                        ),
+                    )
+                }
+                _ => (
+                    String::new(),
+                    String::new(),
+                    format!(
+                        " AND EXISTS (SELECT 1 FROM node tn WHERE tn.id = CASE WHEN t.src = w.id THEN t.dst ELSE t.src END AND tn.deleted_at IS NULL{tn_ts_clause})"
+                    ),
+                ),
+            };
+            let (edge_props_clause, _) =
+                graph::sqlite_prop_filters_sql("t.props", &opts.edge_props, &mut param).unwrap();
+            let status = graph::status_filter_sql("t", is_pit, opts.include_proposed, min_p_param);
+            format!(
+                "WITH RECURSIVE walk(id, depth) AS (
+                   SELECT id, 0 FROM node WHERE namespace = ?1 AND deleted_at IS NULL{seed_ts_clause} AND id IN ({seed_ph}){seed_layer_clause}
+                   UNION
+                   SELECT CASE WHEN t.src = w.id THEN t.dst ELSE t.src END, w.depth + 1
+                   FROM walk w JOIN edge_resolved t ON (t.src = w.id OR t.dst = w.id)
+                   WHERE w.depth < ?{hops_param} AND {status}{via_clause}{ts_clause}{edge_layer_clause}{edge_props_clause}{target_layer_clause_bi}
+                 )
+                 SELECT id, MIN(depth) AS depth FROM walk GROUP BY id ORDER BY depth, id"
+            )
+        };
+
+        let run_query = |sql: &str, opts: &ExpandOpts, has_ts: bool, has_min_p: bool, prop_vals: &[serde_json::Value]| -> Vec<(String, u32)> {
+            let prop_sql: Vec<rusqlite::types::Value> = prop_vals
+                .iter()
+                .map(|v| json_scalar_to_sql(v).unwrap())
+                .collect();
+            let cutoff_ts: Option<String> = if has_ts {
+                Some(match &opts.as_of {
+                    Some(raw) => crate::temporal::normalize_timestamp(raw).unwrap(),
+                    None => "2026-06-01T00:00:00.000Z".to_string(),
+                })
+            } else {
+                None
+            };
+            let min_p_val: Option<f64> = if has_min_p {
+                opts.min_tentative_p.map(|p| p as f64)
+            } else {
+                None
+            };
+            let layers: Vec<String> = opts
+                .layers
+                .as_ref()
+                .map(|ls| ls.iter().map(|l| l.trim().to_ascii_lowercase()).collect())
+                .unwrap_or_default();
+            let hops = opts.hops as i64;
+            let ns_str = ns.to_string();
+            let mut refs: Vec<&dyn rusqlite::ToSql> = Vec::new();
+            refs.push(&ns_str);
+            for seed in &opts.seeds {
+                refs.push(seed);
+            }
+            if let Some(via) = &opts.via {
+                for r in via {
+                    refs.push(r);
+                }
+            }
+            refs.push(&hops);
+            if let Some(ts) = &cutoff_ts {
+                refs.push(ts);
+            }
+            if let Some(mp) = &min_p_val {
+                refs.push(mp);
+            }
+            for l in &layers {
+                refs.push(l);
+            }
+            for pv in &prop_sql {
+                refs.push(pv);
+            }
+            let conn = s.conn.lock().unwrap();
+            let mut stmt = conn.prepare(sql).unwrap();
+            stmt.query_map(rusqlite::params_from_iter(refs), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
+            })
+            .unwrap()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap()
+        };
+
+        let scenarios: Vec<(&str, ExpandOpts)> = vec![
+            ("1hop_from_n0", ExpandOpts::from(&[&n0]).hops(1).bidirectional(true)),
+            ("4hop_from_n0_all", ExpandOpts::from(&[&n0]).hops(4).bidirectional(true)),
+            ("4hop_from_n5_reverse_through_aliases", ExpandOpts::from(&[&n5]).hops(4).bidirectional(true)),
+            ("2hop_from_canonical_alias_n1", ExpandOpts::from(&[&n1]).hops(2).bidirectional(true)),
+            ("2hop_from_raw_alias_seed_a1", ExpandOpts::from(&[&a1]).hops(2).bidirectional(true)),
+            ("4hop_via_uses_includes_aliased_employs", ExpandOpts::from(&[&n0]).hops(4).bidirectional(true).via(&[&r_uses])),
+            ("4hop_layers_base_only", ExpandOpts::from(&[&n0]).hops(4).bidirectional(true).layers(&["base"])),
+            ("4hop_layers_base_and_analysis", ExpandOpts::from(&[&n0]).hops(4).bidirectional(true).layers(&["base", "analysis"])),
+            ("2hop_as_of_2024_includes_n_exp", ExpandOpts::from(&[&n0]).hops(2).bidirectional(true).as_of("2024-06-01")),
+            ("2hop_as_of_2026_excludes_n_exp", ExpandOpts::from(&[&n0]).hops(2).bidirectional(true).as_of("2026-06-01")),
+            ("2hop_include_expired", ExpandOpts::from(&[&n0]).hops(2).bidirectional(true).include_expired(true)),
+            ("2hop_min_tentative_p_0_55", ExpandOpts::from(&[&n0]).hops(2).bidirectional(true).min_tentative_p(Some(0.55))),
+            ("2hop_include_proposed", ExpandOpts::from(&[&n0]).hops(2).bidirectional(true).include_proposed(true)),
+            ("3hop_edge_prop_scifact", ExpandOpts::from(&[&n0]).hops(3).bidirectional(true).edge_prop(PropFilter::Eq("dataset".into(), serde_json::json!("SciFact")))),
+            ("3hop_multi_seed_n0_and_n4", ExpandOpts::from(&[&n0, &n4]).hops(3).bidirectional(true)),
+        ];
+
+        for (name, opts) in scenarios {
+            let (new_sql, _last, has_ts, has_min_p, prop_vals) = graph::walk_sql(&opts).unwrap();
+            let old_sql = legacy_bi_sql(&opts);
+            let new_res = run_query(&new_sql, &opts, has_ts, has_min_p, &prop_vals);
+            let old_res = run_query(&old_sql, &opts, has_ts, has_min_p, &prop_vals);
+            assert_eq!(
+                new_res, old_res,
+                "4-arm walk_sql diverged from legacy edge_resolved SQL on scenario '{name}'"
+            );
+        }
+    }
 }

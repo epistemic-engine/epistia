@@ -1090,10 +1090,12 @@ async fn persist_unit_extraction_full(
         note: Option<String>,
         valid_from: Option<String>,
         valid_until: Option<String>,
+        props: Option<Value>,
     }
     let mut pending_edges: Vec<PendingNewEdge> = Vec::new();
-    let mut pending_corroborations: Vec<(epistia::EdgeEvidenceInput, bool)> = Vec::new();
-    let mut edge_seen: HashSet<(String, String, String)> = HashSet::new();
+    let mut pending_corroborations: Vec<(epistia::EdgeEvidenceInput, bool, Option<Value>)> =
+        Vec::new();
+    let mut edge_seen: HashSet<(String, String, String, String)> = HashSet::new();
     let mut touched_ids: Vec<String> = Vec::new();
     let mut touched_seen: HashSet<String> = HashSet::new();
 
@@ -1486,6 +1488,7 @@ async fn persist_unit_extraction_full(
         note: Option<String>,
         valid_from: Option<String>,
         valid_until: Option<String>,
+        props: Option<Value>,
     }
     let mut staged_edges: Vec<StagedEdge> = Vec::new();
     let mut unmatched_rel_keys: Vec<((String, String), String, String)> = Vec::new();
@@ -1574,9 +1577,18 @@ async fn persist_unit_extraction_full(
             continue;
         }
 
-        // Dedup within the same unit first; across documents/units, attach corroborating
-        // evidence to any existing `(src, rel_label, dst)` edge instead of discarding it.
-        let dedup_key = (canon_src.clone(), norm_key(rel_label), canon_dst.clone());
+        let clean_props = extract::sanitize_edge_props(e.props.as_ref());
+        let props_key = extract::canonical_props_key(clean_props.as_ref());
+
+        // Dedup within the same unit first (scoped by `props` so distinct dataset/condition
+        // edges are preserved); across documents/units, attach corroborating evidence to any
+        // scope-compatible existing `(src, rel_label, dst)` edge instead of discarding it.
+        let dedup_key = (
+            canon_src.clone(),
+            norm_key(rel_label),
+            canon_dst.clone(),
+            props_key,
+        );
         if !edge_seen.insert(dedup_key) {
             report.edges_deduped += 1;
             continue;
@@ -1621,7 +1633,23 @@ async fn persist_unit_extraction_full(
             }
         };
 
-        if let Some(existing) = existing_match {
+        let existing_compatible = if let Some(ex) = existing_match {
+            let ex_props = c
+                .store()
+                .get_edge(c.namespace(), &ex.id)
+                .await
+                .map_err(|er| er.to_string())?
+                .and_then(|row| row.props);
+            if extract::edge_props_scope_compatible(ex_props.as_ref(), clean_props.as_ref()) {
+                Some(ex)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        if let Some(existing) = existing_compatible {
             if let Some(q) = clean_quote.as_deref() {
                 record_mention(&src, Some(q));
                 record_mention(&dst, Some(q));
@@ -1638,6 +1666,7 @@ async fn persist_unit_extraction_full(
                     note: clean_note,
                 },
                 existing.has_human_review,
+                clean_props,
             ));
             continue;
         }
@@ -1707,6 +1736,7 @@ async fn persist_unit_extraction_full(
             note: clean_note,
             valid_from,
             valid_until,
+            props: clean_props,
         });
     }
 
@@ -1794,6 +1824,7 @@ async fn persist_unit_extraction_full(
             note: se.note,
             valid_from: se.valid_from,
             valid_until: se.valid_until,
+            props: se.props,
         });
     }
 
@@ -1860,6 +1891,7 @@ async fn persist_unit_extraction_full(
         edge.evidence = pe.evidence_str;
         edge.valid_from = pe.valid_from;
         edge.valid_until = pe.valid_until;
+        edge.props = pe.props;
         let eid = c.add_edge(edge).await.map_err(|e| e.to_string())?;
         c.store()
             .upsert_edge_evidence(
@@ -1878,9 +1910,15 @@ async fn persist_unit_extraction_full(
         report.edges_proposed += 1;
     }
 
-    // Multi-source corroboration on existing edges (same `(src, rel_label, dst)` from a new source).
-    for (ev, has_human_review) in pending_corroborations {
+    // Multi-source corroboration on existing edges (same `(src, rel_label, dst)` with compatible scope).
+    for (ev, has_human_review, extra_props) in pending_corroborations {
         let eid = ev.edge_id.clone();
+        if let Some(patch) = extra_props {
+            c.store()
+                .update_edge(c.namespace(), &eid, &epistia::EdgeUpdate::merge_props(patch))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
         let needs_judging = c
             .store()
             .upsert_edge_evidence(c.namespace(), ev)
