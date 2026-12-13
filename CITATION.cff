@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use Epistia or its benchmarks in your research, please cite the preprint below."
 type: software
 title: "Epistia: Local-First Epistemic Knowledge Graph Engine"
-version: "0.6.2"
-date-released: "2026-12-11"
+version: "0.7.0"
+date-released: "2026-12-13"
 license: Apache-2.0
 repository-code: "https://github.com/epistemic-engine/epistia"
 url: "https://github.com/epistemic-engine/epistia"
@@ -29,11 +29,11 @@ preferred-citation:
       orcid: "https://orcid.org/0009-0009-7092-2557"
   year: 2026
   month: 12
-  doi: "10.5281/zenodo.25090814"
+  doi: "10.5281/zenodo.25150985"
   identifiers:
     - type: doi
       value: "10.5281/zenodo.25090813"
       description: "Concept DOI resolving to the latest version on Zenodo"
   publisher:
     name: "Zenodo"
-  url: "https://doi.org/10.5281/zenodo.25090814"
+  url: "https://doi.org/10.5281/zenodo.25150985"

@@ -1,7 +1,7 @@
 # Epistia
 
 [![CI](https://github.com/epistemic-engine/epistia/actions/workflows/ci.yml/badge.svg)](https://github.com/epistemic-engine/epistia/actions/workflows/ci.yml)
-[![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090814.svg)](https://doi.org/10.5281/zenodo.25090814)
+[![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25090813.svg)](https://doi.org/10.5281/zenodo.25090813)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 
 **Epistia** is a local-first **verified-claim knowledge graph and application-state engine** written in Rust.
@@ -278,9 +278,9 @@ cargo build --release --workspace --features epistia/postgres,epistia-view/postg
 
 ## Research Preprint & Citation
 
-Epistia's architectural separation between language generation and calibrated decision models — along with empirical evaluations across 9 models on **Epistia-DecisionEval-v1.0**, **SciFact Dev**, **LoCoMo-Adversarial**, and a 5-paper end-to-end meta-evaluation — is documented in the accompanying preprint:
+Epistia's architectural separation between language generation and calibrated decision models — along with empirical evaluations across decision models, generative chat judges, and local NLI cross-encoders on **Epistia-DecisionEval-v1.0**, **SciFact Dev**, **LoCoMo-Adversarial**, and a 5-paper end-to-end case study — is documented in the accompanying preprint:
 
-- **Preprint (Zenodo, v1):** [https://doi.org/10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814) (concept DOI for all versions: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813))
+- **Preprint (Zenodo, v2):** [https://doi.org/10.5281/zenodo.25150985](https://doi.org/10.5281/zenodo.25150985) (concept DOI for latest version: [10.5281/zenodo.25090813](https://doi.org/10.5281/zenodo.25090813); v1 archived at [10.5281/zenodo.25090814](https://doi.org/10.5281/zenodo.25090814))
 - **Manuscript & Reproducibility:** [`paper/main.pdf`](./paper/main.pdf) · [`paper/README.md`](./paper/README.md) · [`benchmarks/`](./benchmarks/)
 
 ```bibtex
@@ -289,9 +289,10 @@ Epistia's architectural separation between language generation and calibrated de
   title        = {Calibrated Decision Models for Edge Verification, Retrieval, and Open-World Claim Evaluation in Knowledge Graphs},
   year         = {2026},
   month        = dec,
+  version      = {v2},
   publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.25090814},
-  url          = {https://doi.org/10.5281/zenodo.25090814}
+  doi          = {10.5281/zenodo.25150985},
+  url          = {https://doi.org/10.5281/zenodo.25150985}
 }
 ```
 
